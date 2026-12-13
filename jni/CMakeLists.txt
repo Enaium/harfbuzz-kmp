@@ -30,6 +30,14 @@ set(HB_HAVE_GDI OFF CACHE BOOL "" FORCE)
 set(HB_HAVE_DIRECTWRITE OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_GPU_DEMO OFF CACHE STRING "" FORCE)
 
+# Keep the Linux JNI libraries runnable on glibc older than 2.38 by disabling
+# glibc's C23 strtol redirection (see harfbuzz-kmp/native/glibc_compat.h).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_compile_options(
+        -include "${CMAKE_CURRENT_SOURCE_DIR}/../harfbuzz-kmp/native/glibc_compat.h"
+    )
+endif()
+
 add_subdirectory(${HB_SOURCE_DIR} harfbuzz)
 
 # HarfBuzz is linked into a shared library, so its objects must be PIC on
