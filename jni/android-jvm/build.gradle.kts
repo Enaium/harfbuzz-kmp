@@ -75,9 +75,10 @@ fun hostPrebuiltDir(ndk: String): String {
 }
 
 fun resolveNinjaExecutable(ndk: String): String {
+    val exe = if (OperatingSystem.current().isWindows) ".exe" else ""
     listOf(
-        "$ndk/prebuilt/${hostPrebuiltDir(ndk)}/bin/ninja",
-        "$ndk/build/tools/ninja",
+        "$ndk/prebuilt/${hostPrebuiltDir(ndk)}/bin/ninja$exe",
+        "$ndk/build/tools/ninja$exe",
     ).forEach { candidate ->
         val f = File(candidate)
         if (f.isFile && f.canExecute()) return candidate
@@ -192,6 +193,8 @@ ndkPath?.let { ndk ->
                 "-DANDROID_PLATFORM=android-24",
                 "-DANDROID_STL=c++_static",
                 "-DANDROID_JNI=ON",
+                // Play Store requires 16 KB page-size support on Android 15+.
+                "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                 "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${buildDir.get().asFile.absolutePath}",
                 "-UJNI_INCLUDE_DIR",
                 "-UJNI_INCLUDE_DIR_PLATFORM",
@@ -212,10 +215,11 @@ ndkPath?.let { ndk ->
 val prepareJniLibs = tasks.register<PrepareJniLibsTask>("prepareJniLibs") {
     outputDir.set(generatedJniLibs)
     abis.set(androidAbis)
+    val stripExe = if (OperatingSystem.current().isWindows) "llvm-strip.exe" else "llvm-strip"
     stripExecutable.set(
         ndkPath?.let { ndk ->
-            "$ndk/toolchains/llvm/prebuilt/${hostPrebuiltDir(ndk)}/bin/llvm-strip"
-        } ?: "llvm-strip",
+            "$ndk/toolchains/llvm/prebuilt/${hostPrebuiltDir(ndk)}/bin/$stripExe"
+        } ?: stripExe,
     )
 }
 prepareJniLibs.configure {

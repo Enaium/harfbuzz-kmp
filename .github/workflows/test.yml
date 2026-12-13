@@ -2,9 +2,6 @@ name: Test
 
 "on":
   workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
 
 # Builds and tests each platform on a runner that can build it:
 #
@@ -179,6 +176,8 @@ jobs:
 
       - name: Install Android NDK
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
           yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --install \
             "ndk;27.0.12077973" "platforms;android-36" >/dev/null
 

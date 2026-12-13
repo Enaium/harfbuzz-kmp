@@ -49,9 +49,17 @@ typedef struct {
     uint32_t len;
 } writer_t;
 
+/* Paint callbacks receive this; writer_t must stay first so draw callbacks
+ * can keep treating the data pointer as a writer_t. */
+typedef struct {
+    writer_t w;
+    hb_draw_funcs_t *clip_draw;
+} paint_ctx_t;
+
 static void w_raw(writer_t *w, const void *src, uint32_t n)
 {
-    if (w->out && w->len + n <= w->cap) memcpy(w->out + w->len, src, n);
+    if (n && src && w->out && w->len <= w->cap && n <= w->cap - w->len)
+        memcpy(w->out + w->len, src, n);
     w->len += n;
 }
 
@@ -123,7 +131,18 @@ static void draw_close_path(hb_draw_funcs_t *, void *data, hb_draw_state_t *, vo
 }
 
 /* Paint callbacks serialize the paint tree into the same writer. */
-static hb_draw_funcs_t *paint_clip_draw;
+
+static hb_draw_funcs_t *create_draw_funcs(void)
+{
+    hb_draw_funcs_t *funcs = hb_draw_funcs_create();
+    hb_draw_funcs_set_move_to_func(funcs, draw_move_to, NULL, NULL);
+    hb_draw_funcs_set_line_to_func(funcs, draw_line_to, NULL, NULL);
+    hb_draw_funcs_set_quadratic_to_func(funcs, draw_quadratic_to, NULL, NULL);
+    hb_draw_funcs_set_cubic_to_func(funcs, draw_cubic_to, NULL, NULL);
+    hb_draw_funcs_set_close_path_func(funcs, draw_close_path, NULL, NULL);
+    hb_draw_funcs_make_immutable(funcs);
+    return funcs;
+}
 
 static void paint_push_transform(hb_paint_funcs_t *, void *data,
                                  float xx, float yx, float xy, float yy, float dx, float dy, void *)
@@ -157,18 +176,10 @@ static void paint_push_clip_rectangle(hb_paint_funcs_t *, void *data,
 
 static hb_draw_funcs_t *paint_push_clip_path_start(hb_paint_funcs_t *, void *data, void **draw_data, void *)
 {
-    w_u32((writer_t *) data, 16);
-    *draw_data = data;
-    if (!paint_clip_draw) {
-        paint_clip_draw = hb_draw_funcs_create();
-        hb_draw_funcs_set_move_to_func(paint_clip_draw, draw_move_to, NULL, NULL);
-        hb_draw_funcs_set_line_to_func(paint_clip_draw, draw_line_to, NULL, NULL);
-        hb_draw_funcs_set_quadratic_to_func(paint_clip_draw, draw_quadratic_to, NULL, NULL);
-        hb_draw_funcs_set_cubic_to_func(paint_clip_draw, draw_cubic_to, NULL, NULL);
-        hb_draw_funcs_set_close_path_func(paint_clip_draw, draw_close_path, NULL, NULL);
-        hb_draw_funcs_make_immutable(paint_clip_draw);
-    }
-    return paint_clip_draw;
+    paint_ctx_t *ctx = (paint_ctx_t *) data;
+    w_u32(&ctx->w, 16);
+    *draw_data = &ctx->w;
+    return ctx->clip_draw;
 }
 
 static void paint_push_clip_path_end(hb_paint_funcs_t *, void *data, void *)
@@ -183,13 +194,14 @@ static void paint_color(hb_paint_funcs_t *, void *data, hb_bool_t foreground, hb
 static void paint_write_color_line(writer_t *w, hb_color_line_t *line)
 {
     unsigned count = hb_color_line_get_color_stops(line, 0, NULL, NULL);
+    hb_color_stop_t *stops = count
+        ? (hb_color_stop_t *) calloc(count, sizeof(hb_color_stop_t))
+        : NULL;
     w_u32(w, hb_color_line_get_extend(line));
-    w_u32(w, count);
-    if (!count) return;
-    hb_color_stop_t *stops = (hb_color_stop_t *) calloc(count, sizeof(hb_color_stop_t));
-    if (!stops) return;
+    if (!stops) { w_u32(w, 0); return; }
     unsigned got = count;
     hb_color_line_get_color_stops(line, 0, &got, stops);
+    w_u32(w, got);
     for (unsigned i = 0; i < got && i < count; i++) {
         w_f32(w, stops[i].offset);
         w_u32(w, stops[i].is_foreground);
@@ -286,8 +298,6 @@ hb_kmp_word_t hb_kmp_call(const char *op,
         return hb_script_from_iso15924_tag((hb_tag_t) a0);
     if (!strcmp(op, "common.script_to_iso15924_tag"))
         return hb_script_to_iso15924_tag((hb_script_t) a0);
-    if (!strcmp(op, "common.direction_from_string"))
-        return hb_direction_from_string(HP(const char, a0), -1);
     if (!strcmp(op, "common.direction_to_string"))
         return P(hb_direction_to_string((hb_direction_t) a0));
     if (!strcmp(op, "common.color_alpha"))
@@ -381,8 +391,6 @@ hb_kmp_word_t hb_kmp_call(const char *op,
         return hb_set_symmetric_difference(S(a0), S(a1)), 0;
     if (!strcmp(op, "set.hash"))
         return hb_set_hash(S(a0));
-    if (!strcmp(op, "set.previous"))
-        return hb_set_previous(S(a0), HP(hb_codepoint_t, a1));
 
     if (!strcmp(op, "map.empty"))
         return P(hb_map_get_empty());
@@ -555,6 +563,12 @@ uint32_t hb_kmp_call_buffer(const char *op,
     writer_t w = { (uint8_t *) out, capacity, 0 };
     (void) a4;
 
+    if (!strcmp(op, "set.previous")) {
+        hb_codepoint_t codepoint = (hb_codepoint_t) a1;
+        if (!hb_set_previous(S(a0), &codepoint)) return 0;
+        w_u32(&w, codepoint);
+        return w.len;
+    }
     if (!strcmp(op, "font.var_coords_normalized")) {
         unsigned count = 0;
         const int *coords = hb_font_get_var_coords_normalized(FT(a0), &count);
@@ -605,21 +619,26 @@ uint32_t hb_kmp_call_buffer(const char *op,
         return w.len;
     }
     if (!strcmp(op, "ot.name.utf16") || !strcmp(op, "ot.name.utf32")) {
-        unsigned capacity = (unsigned) a3;
-        if (!capacity) return 0;
+        unsigned minimum = (unsigned) a3;
         if (!strcmp(op, "ot.name.utf16")) {
+            unsigned needed = hb_ot_name_get_utf16(F(a0), (hb_ot_name_id_t) a1, L(a2), NULL, NULL);
+            if (!needed) return 0;
+            unsigned capacity = needed + 1 > minimum ? needed + 1 : minimum;
             uint16_t *buf = (uint16_t *) calloc(capacity, sizeof(uint16_t));
             if (!buf) return 0;
             unsigned size = capacity;
             hb_ot_name_get_utf16(F(a0), (hb_ot_name_id_t) a1, L(a2), &size, buf);
-            for (unsigned i = 0; i < size && i < capacity; i++) w_u32(&w, buf[i]);
+            for (unsigned i = 0; i < size; i++) w_u32(&w, buf[i]);
             free(buf);
         } else {
+            unsigned needed = hb_ot_name_get_utf32(F(a0), (hb_ot_name_id_t) a1, L(a2), NULL, NULL);
+            if (!needed) return 0;
+            unsigned capacity = needed + 1 > minimum ? needed + 1 : minimum;
             uint32_t *buf = (uint32_t *) calloc(capacity, sizeof(uint32_t));
             if (!buf) return 0;
             unsigned size = capacity;
             hb_ot_name_get_utf32(F(a0), (hb_ot_name_id_t) a1, L(a2), &size, buf);
-            for (unsigned i = 0; i < size && i < capacity; i++) w_u32(&w, buf[i]);
+            for (unsigned i = 0; i < size; i++) w_u32(&w, buf[i]);
             free(buf);
         }
         return w.len;
@@ -902,6 +921,7 @@ uint32_t hb_kmp_call_buffer(const char *op,
     }
 
     if (!strcmp(op, "font.paint_glyph")) {
+        paint_ctx_t ctx = { { (uint8_t *) out, capacity, 0 }, create_draw_funcs() };
         hb_paint_funcs_t *funcs = hb_paint_funcs_create();
         hb_paint_funcs_set_push_transform_func(funcs, paint_push_transform, NULL, NULL);
         hb_paint_funcs_set_pop_transform_func(funcs, paint_pop_transform, NULL, NULL);
@@ -921,18 +941,13 @@ uint32_t hb_kmp_call_buffer(const char *op,
         hb_paint_funcs_set_pop_group_func(funcs, paint_pop_group, NULL, NULL);
         hb_paint_funcs_set_image_func(funcs, paint_image, NULL, NULL);
         hb_paint_funcs_make_immutable(funcs);
-        hb_font_paint_glyph(FT(a0), (hb_codepoint_t) a1, funcs, &w, (unsigned) a2, (hb_color_t) a3);
+        hb_font_paint_glyph(FT(a0), (hb_codepoint_t) a1, funcs, &ctx, (unsigned) a2, (hb_color_t) a3);
         hb_paint_funcs_destroy(funcs);
-        return w.len;
+        hb_draw_funcs_destroy(ctx.clip_draw);
+        return ctx.w.len;
     }
     if (!strcmp(op, "font.draw_path")) {
-        hb_draw_funcs_t *funcs = hb_draw_funcs_create();
-        hb_draw_funcs_set_move_to_func(funcs, draw_move_to, NULL, NULL);
-        hb_draw_funcs_set_line_to_func(funcs, draw_line_to, NULL, NULL);
-        hb_draw_funcs_set_quadratic_to_func(funcs, draw_quadratic_to, NULL, NULL);
-        hb_draw_funcs_set_cubic_to_func(funcs, draw_cubic_to, NULL, NULL);
-        hb_draw_funcs_set_close_path_func(funcs, draw_close_path, NULL, NULL);
-        hb_draw_funcs_make_immutable(funcs);
+        hb_draw_funcs_t *funcs = create_draw_funcs();
         hb_font_draw_glyph_or_fail(FT(a0), (hb_codepoint_t) a1, funcs, &w);
         hb_draw_funcs_destroy(funcs);
         return w.len;
@@ -987,19 +1002,16 @@ char *hb_kmp_call_string(const char *op,
 {
     (void) a3; (void) a4;
     if (!strcmp(op, "ot.name.utf8")) {
-        unsigned size = 256;
-        for (;;) {
-            char *buf = (char *) malloc(size);
-            if (!buf) return NULL;
-            unsigned needed = size;
-            unsigned written = hb_ot_name_get_utf8(F(a0), (hb_ot_name_id_t) a1, L(a2), &needed, buf);
-            if (needed <= size) {
-                buf[written < size ? written : size - 1] = 0;
-                return buf;
-            }
-            free(buf);
-            size = needed;
-        }
+        unsigned needed = hb_ot_name_get_utf8(F(a0), (hb_ot_name_id_t) a1, L(a2), NULL, NULL);
+        char *buf = (char *) malloc((size_t) needed + 1);
+        if (!buf) return NULL;
+        unsigned size = needed + 1;
+        hb_ot_name_get_utf8(F(a0), (hb_ot_name_id_t) a1, L(a2), &size, buf);
+        buf[size] = 0;
+        return buf;
+    }
+    if (!strcmp(op, "common.direction_to_string")) {
+        return dup_cstr(hb_direction_to_string((hb_direction_t) a0));
     }
     if (!strcmp(op, "subset.axis_range_to_string")) {
         char buf[128] = {0};

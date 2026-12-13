@@ -34,6 +34,8 @@ Maven and npm share the same version.
     `harfbuzz_wasm.js` + `harfbuzz_glue.js` (npm package).
 - `harfbuzz-kmp/native/hb_kmp_api.h` is the single C surface shared by JNI and
   Emscripten, so those two runtimes stay behaviorally aligned.
+- Kotlin/Native cinterop links archives in dependency order:
+  `libharfbuzz-kmp.a`, `libharfbuzz-subset.a`, `libharfbuzz.a`.
 - API groups added after the original surface use a generic dispatcher:
   `hb_kmp_call`, `hb_kmp_call_buffer` and `hb_kmp_call_string`. Each runtime
   implements only those three methods; new APIs are C switch cases plus
@@ -171,6 +173,8 @@ from a developer machine:
   symbol lookup breaks if R8 renames it. Do not remove that rule.
 - The Android AAR strips `libharfbuzz_jni.so` with the NDK's `llvm-strip`;
   unstripped libraries are ~90 MB per ABI.
+- Android JNI is configured with `ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`;
+  64-bit ABIs must keep 16 KB LOAD alignment for Android 15+ devices.
 - Shapes/serialization are bulk-marshaled; avoid per-glyph JNI/JS crossings.
 - `HarfBuzzExtra.kt` holds the extended API. Draw and paint use snapshot
   buffers; custom callback registration is intentionally not exposed.

@@ -1,10 +1,10 @@
 package cn.enaium.harfbuzz
 
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HarfBuzzExtraTest {
@@ -25,8 +25,13 @@ class HarfBuzzExtraTest {
             assertTrue(entries.any { it.nameId == HbNameId.FAMILY })
             assertTrue(entries.any { it.language != null })
             assertTrue(assertNotNull(face.nameString(HbNameId.FAMILY)).isNotBlank())
-            assertTrue(face.nameUtf16(HbNameId.FAMILY).isNotEmpty())
-            assertTrue(face.nameUtf32(HbNameId.FAMILY).isNotEmpty())
+            val utf16 = face.nameUtf16(HbNameId.FAMILY)
+            val utf32 = face.nameUtf32(HbNameId.FAMILY)
+            assertTrue(utf16.isNotEmpty())
+            assertTrue(utf32.isNotEmpty())
+            assertTrue(utf16.last() != 0)
+            assertTrue(utf32.last() != 0)
+            assertEquals(face.nameString(HbNameId.FAMILY), utf16.map { it.toChar() }.toCharArray().concatToString())
 
             assertEquals(0f, font.ptem())
             font.setPtem(16f)
@@ -138,8 +143,8 @@ class HarfBuzzExtraTest {
                 }
             }
             val a = assertNotNull(font.nominalGlyph('a'.code))
-            assertTrue(font.glyphHOrigin2(a) != null)
-            assertTrue(font.glyphVOrigin2(a) != null)
+            assertNotNull(font.glyphHOrigin(a))
+            assertNotNull(font.glyphVOrigin(a))
             val path = font.drawPath(a)
             assertTrue(path.isNotEmpty())
             assertTrue(path.any { it is HbPathCommand.MoveTo })
@@ -179,6 +184,34 @@ class HarfBuzzExtraTest {
             val ops = font.paintGlyph(1)
             assertTrue(ops.isNotEmpty())
             assertTrue(ops.any { it is HbPaintOp.Color || it is HbPaintOp.FillGlyph || it is HbPaintOp.ColorGlyph })
+        }
+    }
+
+    @Test
+    fun constantValues() {
+        assertEquals(HbTag.fromString("cpht"), HbOtMetricsTag.CAP_HEIGHT)
+        assertEquals(HbTag.fromString("Slnt"), HbStyleTag.SLANT_RATIO)
+        assertEquals(0, HbOtLayoutGlyphClass.UNCLASSIFIED)
+        assertEquals(1, HbOtLayoutGlyphClass.BASE_GLYPH)
+        assertEquals(4, HbOtLayoutGlyphClass.COMPONENT)
+        assertEquals(17, HbMathConstant.SPACE_AFTER_SCRIPT)
+        assertEquals(33, HbMathConstant.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP)
+        assertEquals(55, HbMathConstant.RADICAL_DEGREE_BOTTOM_RAISE_PERCENT)
+        assertEquals(0, HbMathKern.TOP_RIGHT)
+        assertEquals(3, HbMathKern.BOTTOM_LEFT)
+        assertEquals(0x03020104u, HbColor.rgba(1, 2, 3, 4).value)
+        assertEquals("ltr", HbDirection.LTR.toStringValue())
+        assertEquals("rtl", HbDirection.RTL.toStringValue())
+        assertEquals(HbTag.fromString("icfb"), HbOtLayoutBaselineTag.IDEO_FACE_BOTTOM_OR_LEFT)
+        assertEquals(HbTag.fromString("ideo"), HbOtLayoutBaselineTag.IDEOGRAPHIC)
+    }
+
+    @Test
+    fun setPrevious() {
+        HbSet.of(10, 20, 30).use { set ->
+            assertEquals(20, set.previous(25))
+            assertEquals(10, set.previous(20))
+            assertNull(set.previous(10))
         }
     }
 

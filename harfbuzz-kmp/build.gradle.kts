@@ -164,11 +164,13 @@ kotlin {
                     )
                     if (canBuild) {
                         val outputDir = layout.buildDirectory.dir("native/$targetName").get().asFile
+                        // Static link order matters: the wrapper references
+                        // both HarfBuzz archives, and subset references core.
                         extraOpts(
                             "-libraryPath", outputDir.absolutePath,
-                            "-staticLibrary", "libharfbuzz.a",
-                            "-staticLibrary", "libharfbuzz-subset.a",
                             "-staticLibrary", "libharfbuzz-kmp.a",
+                            "-staticLibrary", "libharfbuzz-subset.a",
+                            "-staticLibrary", "libharfbuzz.a",
                         )
                     }
                 }
@@ -340,7 +342,11 @@ fun registerNativeBuildTasks(targetName: String, cmakeFlags: List<String> = empt
             it.name.startsWith("cinteropHarfbuzz") && it.name.endsWith(targetName.replaceFirstChar { c -> c.uppercase() })
         }.configureEach {
             dependsOn(buildTask)
-            inputs.file(outputDir.resolve("libharfbuzz.a"))
+            inputs.files(
+                outputDir.resolve("libharfbuzz.a"),
+                outputDir.resolve("libharfbuzz-subset.a"),
+                outputDir.resolve("libharfbuzz-kmp.a"),
+            )
         }
         tasks.matching {
             it.name.startsWith("link") && it.name.endsWith(targetName.replaceFirstChar { c -> c.uppercase() })
@@ -543,8 +549,8 @@ tasks.register<Exec>("linkWasmHarfBuzz") {
             wasmEmcc.absolutePath,
             sharedNativeDir.resolve("hb_kmp_api.c").absolutePath,
             sharedNativeDir.resolve("hb_kmp_extra.c").absolutePath,
-            File(wasmOutput, "libharfbuzz.a").absolutePath,
             File(wasmOutput, "libharfbuzz-subset.a").absolutePath,
+            File(wasmOutput, "libharfbuzz.a").absolutePath,
             "-I${harfbuzzDir.absolutePath}/src",
             "-I${sharedNativeDir.absolutePath}",
             "-o", File(wasmOutput, "harfbuzz_wasm.js").absolutePath,

@@ -53,7 +53,8 @@ kotlin {
 
 No system HarfBuzz is required: the JVM and Android variants resolve their JNI
 runtime transitively (the Android AAR ships `libharfbuzz_jni.so` for all four
-ABIs), and native klibs embed the compiled HarfBuzz library.
+ABIs, with 16 KB page-size alignment on 64-bit ABIs), and native klibs embed
+the compiled HarfBuzz library.
 Keep your Kotlin version in sync with the published klibs (Kotlin 2.4.21); a
 different Kotlin/Native version fails at the first HarfBuzz call with
 `IrLinkageError`.

@@ -66,7 +66,7 @@ private fun flags(value: Int, flag: Int): Boolean = value and flag != 0
 
 /* ==================== common ==================== */
 
-/** Packed HarfBuzz `hb_color_t` (0xRRGGBBAA). */
+/** Packed HarfBuzz `hb_color_t`, laid out as `0xBBGGRRAA`. */
 @JvmInline
 value class HbColor(val value: UInt) {
     val alpha: Int get() = hbCall("common.color_alpha", value.toLong()).toInt()
@@ -97,7 +97,7 @@ object HbOtMetricsTag {
     val VERTICAL_CARET_RUN = HbTag.fromString("vcrn")
     val VERTICAL_CARET_OFFSET = HbTag.fromString("vcof")
     val X_HEIGHT = HbTag.fromString("xhgt")
-    val CAP_HEIGHT = HbTag.fromString("caph")
+    val CAP_HEIGHT = HbTag.fromString("cpht")
     val SUBSCRIPT_EM_X_SIZE = HbTag.fromString("sbxs")
     val SUBSCRIPT_EM_Y_SIZE = HbTag.fromString("sbys")
     val SUBSCRIPT_EM_X_OFFSET = HbTag.fromString("sbxo")
@@ -119,6 +119,7 @@ object HbStyleTag {
     val WIDTH = HbTag.fromString("wdth")
     val OPTICAL_SIZE = HbTag.fromString("opsz")
     val SLANT = HbTag.fromString("slnt")
+    val SLANT_RATIO = HbTag.fromString("Slnt")
 }
 
 /* ==================== name ==================== */
@@ -171,6 +172,7 @@ fun HbFace.nameString(nameId: Int, language: String? = null): String? =
         language?.let { HarfBuzz.backend.languageFromString(it) } ?: 0L,
     )
 
+/** UTF-16 code units without the trailing NUL. [capacity] is a minimum buffer hint. */
 fun HbFace.nameUtf16(nameId: Int, language: String? = null, capacity: Int = 256): IntArray =
     hbCallBuffer(
         "ot.name.utf16",
@@ -180,6 +182,7 @@ fun HbFace.nameUtf16(nameId: Int, language: String? = null, capacity: Int = 256)
         capacity.toLong(),
     ).u32s()
 
+/** UTF-32 code units without the trailing NUL. [capacity] is a minimum buffer hint. */
 fun HbFace.nameUtf32(nameId: Int, language: String? = null, capacity: Int = 256): IntArray =
     hbCallBuffer(
         "ot.name.utf32",
@@ -283,12 +286,7 @@ fun HbFont.useOpenTypeFuncs() {
     hbCall("font.ot_funcs", hbHandle(this))
 }
 
-fun HbFont.glyphHOrigin2(glyph: Int): HbPoint? {
-    val data = hbCallBuffer("font.glyph_h_origin", hbHandle(this), glyph.toLong())
-    return if (data.u32(0) == 0) null else HbPoint(data.i32(4), data.i32(8))
-}
-
-fun HbFont.glyphVOrigin2(glyph: Int): HbPoint? {
+fun HbFont.glyphVOrigin(glyph: Int): HbPoint? {
     val data = hbCallBuffer("font.glyph_v_origin", hbHandle(this), glyph.toLong())
     return if (data.u32(0) == 0) null else HbPoint(data.i32(4), data.i32(8))
 }
@@ -297,12 +295,6 @@ fun HbFont.extentsForDirection(direction: HbDirection): HbFontExtents {
     val data = hbCallBuffer("font.extents_for_direction", hbHandle(this), direction.value.toLong())
     return HbFontExtents(data.i32(0), data.i32(4), data.i32(8))
 }
-
-fun HbFont.glyphHAdvance2(glyph: Int): Int =
-    hbCall("font.glyph_h_advance", hbHandle(this), glyph.toLong()).toInt()
-
-fun HbFont.glyphVAdvance2(glyph: Int): Int =
-    hbCall("font.glyph_v_advance", hbHandle(this), glyph.toLong()).toInt()
 
 fun HbFont.glyphHKerning(left: Int, right: Int): Int =
     hbCall("font.glyph_h_kerning", hbHandle(this), left.toLong(), right.toLong()).toInt()
@@ -398,23 +390,68 @@ fun HbFont.mathAssembly(glyph: Int, direction: HbDirection): HbMathAssembly {
 
 object HbMathConstant {
     const val SCRIPT_PERCENT_SCALE_DOWN = 0
-    const val SCRIPT_PERCENT_SCALE_DROP = 1
-    const val SCRIPT_SPACE_AFTER_SCRIPT = 2
-    const val FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP = 3
-    const val FRACTION_NUMERATOR_SHIFT_UP = 4
-    const val FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN = 5
-    const val FRACTION_DENOMINATOR_SHIFT_DOWN = 6
-    const val FRACTION_NUMERATOR_GAP_MIN = 7
-    const val FRACTION_NUMERATOR_DISPLAY_STYLE_GAP_MIN = 8
-    const val FRACTION_DENOMINATOR_GAP_MIN = 9
-    const val FRACTION_DENOMINATOR_DISPLAY_STYLE_GAP_MIN = 10
-    const val FRACTION_RULE_THICKNESS = 11
-    const val STACK_TOP_SHIFT_UP = 12
-    const val STACK_TOP_DISPLAY_STYLE_SHIFT_UP = 13
-    const val STACK_BOTTOM_SHIFT_DOWN = 14
-    const val STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN = 15
-    const val STACK_GAP_MIN = 16
-    const val STACK_DISPLAY_STYLE_GAP_MIN = 17
+    const val SCRIPT_SCRIPT_PERCENT_SCALE_DOWN = 1
+    const val DELIMITED_SUB_FORMULA_MIN_HEIGHT = 2
+    const val DISPLAY_OPERATOR_MIN_HEIGHT = 3
+    const val MATH_LEADING = 4
+    const val AXIS_HEIGHT = 5
+    const val ACCENT_BASE_HEIGHT = 6
+    const val FLATTENED_ACCENT_BASE_HEIGHT = 7
+    const val SUBSCRIPT_SHIFT_DOWN = 8
+    const val SUBSCRIPT_TOP_MAX = 9
+    const val SUBSCRIPT_BASELINE_DROP_MIN = 10
+    const val SUPERSCRIPT_SHIFT_UP = 11
+    const val SUPERSCRIPT_SHIFT_UP_CRAMPED = 12
+    const val SUPERSCRIPT_BOTTOM_MIN = 13
+    const val SUPERSCRIPT_BASELINE_DROP_MAX = 14
+    const val SUB_SUPERSCRIPT_GAP_MIN = 15
+    const val SUPERSCRIPT_BOTTOM_MAX_WITH_SUBSCRIPT = 16
+    const val SPACE_AFTER_SCRIPT = 17
+    const val UPPER_LIMIT_GAP_MIN = 18
+    const val UPPER_LIMIT_BASELINE_RISE_MIN = 19
+    const val LOWER_LIMIT_GAP_MIN = 20
+    const val LOWER_LIMIT_BASELINE_DROP_MIN = 21
+    const val STACK_TOP_SHIFT_UP = 22
+    const val STACK_TOP_DISPLAY_STYLE_SHIFT_UP = 23
+    const val STACK_BOTTOM_SHIFT_DOWN = 24
+    const val STACK_BOTTOM_DISPLAY_STYLE_SHIFT_DOWN = 25
+    const val STACK_GAP_MIN = 26
+    const val STACK_DISPLAY_STYLE_GAP_MIN = 27
+    const val STRETCH_STACK_TOP_SHIFT_UP = 28
+    const val STRETCH_STACK_BOTTOM_SHIFT_DOWN = 29
+    const val STRETCH_STACK_GAP_ABOVE_MIN = 30
+    const val STRETCH_STACK_GAP_BELOW_MIN = 31
+    const val FRACTION_NUMERATOR_SHIFT_UP = 32
+    const val FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP = 33
+    const val FRACTION_DENOMINATOR_SHIFT_DOWN = 34
+    const val FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN = 35
+    const val FRACTION_NUMERATOR_GAP_MIN = 36
+    const val FRACTION_NUM_DISPLAY_STYLE_GAP_MIN = 37
+    const val FRACTION_RULE_THICKNESS = 38
+    const val FRACTION_DENOMINATOR_GAP_MIN = 39
+    const val FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN = 40
+    const val SKEWED_FRACTION_HORIZONTAL_GAP = 41
+    const val SKEWED_FRACTION_VERTICAL_GAP = 42
+    const val OVERBAR_VERTICAL_GAP = 43
+    const val OVERBAR_RULE_THICKNESS = 44
+    const val OVERBAR_EXTRA_ASCENDER = 45
+    const val UNDERBAR_VERTICAL_GAP = 46
+    const val UNDERBAR_RULE_THICKNESS = 47
+    const val UNDERBAR_EXTRA_DESCENDER = 48
+    const val RADICAL_VERTICAL_GAP = 49
+    const val RADICAL_DISPLAY_STYLE_VERTICAL_GAP = 50
+    const val RADICAL_RULE_THICKNESS = 51
+    const val RADICAL_EXTRA_ASCENDER = 52
+    const val RADICAL_KERN_BEFORE_DEGREE = 53
+    const val RADICAL_KERN_AFTER_DEGREE = 54
+    const val RADICAL_DEGREE_BOTTOM_RAISE_PERCENT = 55
+}
+
+object HbMathKern {
+    const val TOP_RIGHT = 0
+    const val TOP_LEFT = 1
+    const val BOTTOM_RIGHT = 2
+    const val BOTTOM_LEFT = 3
 }
 
 /* ==================== AAT ==================== */
@@ -448,17 +485,25 @@ object HbOtLayoutTable {
 }
 
 object HbOtLayoutGlyphClass {
-    const val UNCLASSIFIED = 1
-    const val BASE_GLYPH = 2
-    const val LIGATURE = 3
-    const val MARK = 4
-    const val COMPONENT = 5
+    const val UNCLASSIFIED = 0
+    const val BASE_GLYPH = 1
+    const val LIGATURE = 2
+    const val MARK = 3
+    const val COMPONENT = 4
 }
 
 object HbOtLayoutBaselineTag {
     val ROMAN = HbTag.fromString("romn")
     val HANGING = HbTag.fromString("hang")
-    val IDEOGRAPHIC = HbTag.fromString("ideo")
+    val IDEO_FACE_BOTTOM_OR_LEFT = HbTag.fromString("icfb")
+    val IDEO_FACE_TOP_OR_RIGHT = HbTag.fromString("icft")
+    val IDEO_FACE_CENTRAL = HbTag.fromString("Icfc")
+    val IDEO_EMBOX_BOTTOM_OR_LEFT = HbTag.fromString("ideo")
+    val IDEO_EMBOX_TOP_OR_RIGHT = HbTag.fromString("idtp")
+    val IDEO_EMBOX_CENTRAL = HbTag.fromString("Idce")
+
+    /** Alias for [IDEO_EMBOX_BOTTOM_OR_LEFT]. */
+    val IDEOGRAPHIC = IDEO_EMBOX_BOTTOM_OR_LEFT
     val MATH = HbTag.fromString("math")
 }
 
@@ -830,10 +875,10 @@ fun HbSet.allocationSuccessful(): Boolean =
 
 /* ==================== blob / face ==================== */
 
-val HbBlob.isImmutable2: Boolean get() = hbCall("blob.immutable", hbHandle(this)) != 0L
+val HbBlob.isImmutable: Boolean get() = hbCall("blob.immutable", hbHandle(this)) != 0L
 fun HbBlob.makeImmutable() { hbCall("blob.make_immutable", hbHandle(this)) }
 
-val HbFace.isImmutable2: Boolean get() = hbCall("face.immutable", hbHandle(this)) != 0L
+val HbFace.isImmutable: Boolean get() = hbCall("face.immutable", hbHandle(this)) != 0L
 fun HbFace.makeImmutable() { hbCall("face.make_immutable", hbHandle(this)) }
 
 fun HbFace.collectUnicodes(): HbSet = HbSet.create().also {
@@ -1024,8 +1069,15 @@ sealed interface HbPaintOp {
                 height == other.height && slant == other.slant && extents == other.extents &&
                 bytes.contentEquals(other.bytes)
 
-        override fun hashCode(): Int =
-            (((format * 31 + width) * 31 + height) * 31 + slant.hashCode()) * 31 + bytes.contentHashCode()
+        override fun hashCode(): Int {
+            var result = format
+            result = 31 * result + width
+            result = 31 * result + height
+            result = 31 * result + slant.hashCode()
+            result = 31 * result + (extents?.hashCode() ?: 0)
+            result = 31 * result + bytes.contentHashCode()
+            return result
+        }
     }
     data class DrawPath(val command: HbPathCommand) : HbPaintOp
 }
