@@ -1,0 +1,226 @@
+name: Test
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+# Builds and tests each platform on a runner that can build it:
+#
+#   macOS   -> JVM tests, macosArm64 tests, darwin JNI artifacts, examples
+#   Linux   -> JVM + linuxX64 tests, linux/arm64/arm32/mingw klibs, linux JNI
+#   Windows -> JVM tests, windows JNI artifact
+#   Android -> the four androidNative klibs (NDK)
+#   Web     -> Emscripten module, Kotlin/JS and Kotlin/Wasm examples under Node
+#
+# The exact set of native targets is listed in harfbuzz-kmp/build.gradle.kts.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-macos:
+    name: Test macOS ARM64
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: false
+
+      - name: JVM and macosArm64 tests
+        run: ./gradlew --no-daemon --stacktrace :harfbuzz-kmp:jvmTest :harfbuzz-kmp:macosArm64Test
+
+      - name: Build darwin JNI artifacts
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :jni-jvm-darwin-aarch64:processResources
+          :jni-jvm-darwin-x86_64:processResources
+
+      - name: Run JVM example
+        run: ./gradlew --no-daemon :examples:shape:jvmRun
+
+      - name: Run macosArm64 example
+        run: ./gradlew --no-daemon :examples:shape:runDebugExecutableMacosArm64
+
+      - name: Cross-compile Apple klibs
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :harfbuzz-kmp:compileKotlinMacosX64
+          :harfbuzz-kmp:compileKotlinIosArm64
+          :harfbuzz-kmp:compileKotlinIosX64
+          :harfbuzz-kmp:compileKotlinIosSimulatorArm64
+          :harfbuzz-kmp:compileKotlinTvosArm64
+          :harfbuzz-kmp:compileKotlinTvosX64
+          :harfbuzz-kmp:compileKotlinTvosSimulatorArm64
+          :harfbuzz-kmp:compileKotlinWatchosArm64
+          :harfbuzz-kmp:compileKotlinWatchosDeviceArm64
+          :harfbuzz-kmp:compileKotlinWatchosX64
+          :harfbuzz-kmp:compileKotlinWatchosSimulatorArm64
+
+  test-linux:
+    name: Test Linux x64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install cross toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
+            gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: false
+
+      - name: JVM and linuxX64 tests
+        run: ./gradlew --no-daemon --stacktrace :harfbuzz-kmp:jvmTest :harfbuzz-kmp:linuxX64Test
+
+      - name: Build linux JNI artifacts
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :jni-jvm-linux-x86_64:processResources
+          :jni-jvm-linux-aarch64:processResources
+
+      - name: Run JVM and linuxX64 examples
+        run: |
+          ./gradlew --no-daemon :examples:shape:jvmRun
+          ./gradlew --no-daemon :examples:shape:runDebugExecutableLinuxX64
+
+      - name: Cross-compile linuxArm64, linuxArm32Hfp and mingwX64 klibs
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :harfbuzz-kmp:compileKotlinLinuxArm64
+          :harfbuzz-kmp:compileKotlinLinuxArm32Hfp
+          :harfbuzz-kmp:compileKotlinMingwX64
+          :examples:shape:linkDebugExecutableMingwX64
+
+  test-windows:
+    name: Test Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install CMake and MinGW
+        shell: pwsh
+        run: |
+          choco install cmake mingw -y --no-progress
+          echo "C:\Program Files\CMake\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          echo "C:\ProgramData\chocolatey\lib\mingw\tools\install\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: false
+
+      - name: JVM tests and windows JNI artifact
+        shell: cmd
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :harfbuzz-kmp:jvmTest
+          :jni-jvm-windows-x86_64:processResources
+
+  test-android:
+    name: Test Android native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android NDK
+        run: |
+          yes | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager --install \
+            "ndk;27.0.12077973" "platforms;android-36" >/dev/null
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: false
+
+      - name: Compile androidNative klibs
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :harfbuzz-kmp:compileKotlinAndroidNativeArm64
+          :harfbuzz-kmp:compileKotlinAndroidNativeArm32
+          :harfbuzz-kmp:compileKotlinAndroidNativeX64
+          :harfbuzz-kmp:compileKotlinAndroidNativeX86
+          :examples:shape:linkDebugSharedAndroidNativeArm64
+          :examples:shape:linkDebugSharedAndroidNativeArm32
+          :examples:shape:linkDebugSharedAndroidNativeX64
+          :examples:shape:linkDebugSharedAndroidNativeX86
+
+  test-web:
+    name: Test JS and Wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Emscripten SDK
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install latest
+          "$HOME/emsdk/emsdk" activate latest
+          "$HOME/emsdk/emsdk" construct_env
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: false
+
+      - name: Build the Emscripten module and npm package
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          -Pwasm.emsdk="$HOME/emsdk"
+          :harfbuzz-kmp:assembleWasmNpm
+
+      - name: Compile Kotlin/JS and Kotlin/Wasm
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :harfbuzz-kmp:compileKotlinJs
+          :harfbuzz-kmp:compileKotlinWasmJs
+          :examples:shape:compileDevelopmentExecutableKotlinJs
+
+      - name: Run Kotlin/JS self-check under Node
+        run: node examples/shape/js-node-check.mjs
+
+      - name: Assemble and run the wasmJs example under Node
+        run: |
+          ./gradlew --no-daemon --stacktrace -Pwasm.emsdk="$HOME/emsdk" :examples:browser:copyWebAssets
+          node examples/browser/build/browserApp/browser-node-test.mjs

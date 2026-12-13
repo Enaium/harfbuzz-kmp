@@ -1,0 +1,14 @@
+package = harfbuzz
+headers = hb_kmp_api.h
+headerFilter = hb_kmp_api.h
+compilerOpts = -std=c11
+
+# HarfBuzz is C++ internally; the static library embedded in the klib needs
+# the platform C++ runtime at the consumer's final link.
+linkerOpts.osx = -lc++
+linkerOpts.ios = -lc++
+linkerOpts.tvos = -lc++
+linkerOpts.watchos = -lc++
+linkerOpts.linux = -lstdc++ -lm -lpthread
+linkerOpts.mingw = -lstdc++ -lm
+linkerOpts.android = -lc++_static -lc++abi -lm

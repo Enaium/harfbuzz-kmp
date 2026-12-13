@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>harfbuzz-kmp example</title>
+</head>
+<body>
+<pre id="output">shaping...</pre>
+<script type="module">
+  import { initHarfBuzz } from './node_modules/@enaium/harfbuzz-kmp/harfbuzz_glue.js';
+  await initHarfBuzz();
+  await import('./harfbuzz-kmp-examples-browser.mjs');
+</script>
+</body>
+</html>
