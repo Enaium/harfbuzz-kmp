@@ -23,8 +23,6 @@
 package cn.enaium.harfbuzz
 
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -41,6 +39,21 @@ internal object NativeLoader {
     private const val TEMP_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
     fun load() {
+        // Android packages libharfbuzz_jni.so in the AAR's jniLibs, which the
+        // platform linker exposes through System.loadLibrary. There is no
+        // classpath resource to extract there.
+        if (isAndroid()) {
+            try {
+                System.loadLibrary(LIB_NAME)
+                return
+            } catch (e: UnsatisfiedLinkError) {
+                throw UnsatisfiedLinkError(
+                    "Unable to load $LIB_NAME on Android: ${e.message}. " +
+                        "Make sure harfbuzz-kmp-android-jvm is on the runtime classpath.",
+                )
+            }
+        }
+
         val resourceError = try {
             loadFromResources()
             null
@@ -91,7 +104,12 @@ internal object NativeLoader {
         if (!target.isFile || target.length().toInt() != bytes.size) {
             val tmp = File.createTempFile(libFile, ".part", tempDir)
             tmp.writeBytes(bytes)
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            // Avoid java.nio.file (API 26+) so the Android target still loads
+            // on minSdk 24.
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
         }
         cleanupOldTempDirs(tempDir)
         return target
@@ -110,6 +128,14 @@ internal object NativeLoader {
                 runCatching { candidate.deleteRecursively() }
             }
         }
+    }
+
+    private fun isAndroid(): Boolean {
+        val vm = System.getProperty("java.vm.name").orEmpty()
+        val vendor = System.getProperty("java.vendor").orEmpty()
+        return vm.contains("Dalvik", ignoreCase = true) ||
+            vm.contains("ART", ignoreCase = true) ||
+            vendor.contains("Android", ignoreCase = true)
     }
 
     private fun detectClassifier(): String {

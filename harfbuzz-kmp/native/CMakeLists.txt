@@ -1,7 +1,6 @@
-# Builds HarfBuzz as a static library, merges the handle-based C wrapper
-# (hb_kmp_api.c) into a copy of the archive, and emits it at
-# HB_KMP_OUTPUT_DIR/libharfbuzz.a. The Kotlin/Native cinterop definition
-# embeds that archive into the published klib.
+# Builds HarfBuzz core + subset as static libraries and the handle-based C
+# wrapper as a third archive. Kotlin/Native cinterop links all three and embeds
+# them into the published klib.
 cmake_minimum_required(VERSION 3.21)
 project(harfbuzz-kmp-native C CXX)
 
@@ -19,7 +18,7 @@ endif()
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_UTILS OFF CACHE BOOL "" FORCE)
-set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
 set(HB_BUILD_RASTER OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_GPU OFF CACHE BOOL "" FORCE)
@@ -38,16 +37,26 @@ set(HB_BUILD_GPU_DEMO OFF CACHE STRING "" FORCE)
 add_subdirectory(${HB_SOURCE_DIR} harfbuzz)
 set_target_properties(harfbuzz PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(harfbuzz-kmp-api OBJECT hb_kmp_api.c)
-target_include_directories(harfbuzz-kmp-api PRIVATE ${HB_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
-
-set(HB_KMP_MERGED_ARCHIVE "${HB_KMP_OUTPUT_DIR}/libharfbuzz.a")
-add_custom_command(
-    OUTPUT ${HB_KMP_MERGED_ARCHIVE}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${HB_KMP_OUTPUT_DIR}
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:harfbuzz> ${HB_KMP_MERGED_ARCHIVE}
-    COMMAND ${CMAKE_AR} rcs ${HB_KMP_MERGED_ARCHIVE} $<TARGET_OBJECTS:harfbuzz-kmp-api>
-    DEPENDS harfbuzz $<TARGET_OBJECTS:harfbuzz-kmp-api>
-    COMMENT "Merging the harfbuzz-kmp C wrapper into libharfbuzz.a"
+add_library(harfbuzz-kmp-wrapper STATIC hb_kmp_api_all.c)
+target_include_directories(harfbuzz-kmp-wrapper PRIVATE ${HB_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+set_target_properties(harfbuzz-kmp-wrapper PROPERTIES
+    OUTPUT_NAME harfbuzz-kmp
+    ARCHIVE_OUTPUT_DIRECTORY ${HB_KMP_OUTPUT_DIR}
 )
-add_custom_target(harfbuzz-kmp-merged ALL DEPENDS ${HB_KMP_MERGED_ARCHIVE})
+add_dependencies(harfbuzz-kmp-wrapper harfbuzz harfbuzz-subset)
+
+add_custom_command(
+    OUTPUT ${HB_KMP_OUTPUT_DIR}/libharfbuzz.a
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${HB_KMP_OUTPUT_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:harfbuzz> ${HB_KMP_OUTPUT_DIR}/libharfbuzz.a
+    DEPENDS harfbuzz
+    COMMENT "Copying the HarfBuzz static library"
+)
+add_custom_command(
+    OUTPUT ${HB_KMP_OUTPUT_DIR}/libharfbuzz-subset.a
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:harfbuzz-subset> ${HB_KMP_OUTPUT_DIR}/libharfbuzz-subset.a
+    DEPENDS harfbuzz-subset
+    COMMENT "Copying the HarfBuzz subset static library"
+)
+add_custom_target(harfbuzz-kmp-copy ALL
+    DEPENDS ${HB_KMP_OUTPUT_DIR}/libharfbuzz.a ${HB_KMP_OUTPUT_DIR}/libharfbuzz-subset.a harfbuzz-kmp-wrapper)

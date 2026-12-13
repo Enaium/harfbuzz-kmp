@@ -202,6 +202,15 @@ private object JvmBackend : HbBackend {
     override fun unicodeMirroring(codepoint: Int): Int = Jni.unicodeMirroring(codepoint)
     override fun unicodeCompose(a: Int, b: Int): Int? = Jni.unicodeCompose(a, b).takeIf { it >= 0 }
     override fun unicodeDecompose(ab: Int): IntArray? = Jni.unicodeDecompose(ab)
+
+    override fun call(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): Long =
+        Jni.call(op, a0, a1, a2, a3, a4)
+
+    override fun callBuffer(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long, capacity: Int): ByteArray =
+        Jni.callBuffer(op, a0, a1, a2, a3, a4, capacity)
+
+    override fun callString(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): String? =
+        Jni.callString(op, a0, a1, a2, a3, a4)
 }
 
 internal actual fun createHbBackend(): HbBackend = JvmBackend

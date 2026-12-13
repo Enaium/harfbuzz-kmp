@@ -127,6 +127,8 @@ val buildJniLibrary by tasks.registering(Exec::class) {
         rootProject.file("jni/jni_harfbuzz.cpp"),
         rootProject.file("harfbuzz-kmp/native/hb_kmp_api.h"),
         rootProject.file("harfbuzz-kmp/native/hb_kmp_api.c"),
+        rootProject.file("harfbuzz-kmp/native/hb_kmp_api_all.c"),
+        rootProject.file("harfbuzz-kmp/native/hb_kmp_extra.c"),
     )
     inputs.dir(rootProject.file("harfbuzz"))
     outputs.file(nativeOutputDir.map { it.file(libFile) })

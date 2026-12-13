@@ -1,5 +1,6 @@
 pluginManagement {
     repositories {
+        google()
         gradlePluginPortal()
         mavenCentral()
     }
@@ -12,6 +13,7 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
+        google()
         mavenLocal()
         mavenCentral()
     }
@@ -37,3 +39,8 @@ listOf(
     include(name)
     project(name).projectDir = file("jni/jvm/$classifier")
 }
+
+// Android library that bundles the per-ABI libharfbuzz_jni.so, so the Android
+// target of :harfbuzz-kmp resolves its native library from the AAR.
+include(":android-jvm")
+project(":android-jvm").projectDir = file("jni/android-jvm")

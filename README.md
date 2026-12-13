@@ -14,17 +14,19 @@ Kotlin/Native, Kotlin/JS and Kotlin/Wasm, wrapping upstream HarfBuzz 15.2.0.
 |---|---|
 | JVM | Linux, macOS, Windows (x86_64 and aarch64 artifacts) |
 | macOS | `macosArm64`, `macosX64` |
-| Linux | `linuxX64`, `linuxArm64`, `linuxArm32Hfp` |
+| Linux | `linuxX64`, `linuxArm64` |
 | Windows | `mingwX64` |
 | iOS | `iosArm64`, `iosX64`, `iosSimulatorArm64` |
 | tvOS | `tvosArm64`, `tvosX64`, `tvosSimulatorArm64` |
 | watchOS | `watchosArm64`, `watchosDeviceArm64`, `watchosX64`, `watchosSimulatorArm64` |
+| Android (JVM) | `android` (AAR, minSdk 24, compileSdk 36, arm64-v8a / armeabi-v7a / x86 / x86_64) |
 | Android (native) | `androidNativeArm64`, `androidNativeArm32`, `androidNativeX64`, `androidNativeX86` |
 | JavaScript | `js` (browser, Node.js) |
 | WebAssembly | `wasmJs` (browser, Node.js) |
 
-Kotlin 2.4 does not provide a `wasmWasi` target. Android JVM (`android`/AAR) is
-not published; use the `androidNative*` targets for Android.
+Kotlin 2.4 does not provide a `wasmWasi` target. The `android` target publishes
+an AAR and is separate from the `androidNative*` targets (Kotlin/Native code
+running on Android).
 
 ## Install
 
@@ -49,11 +51,22 @@ kotlin {
 }
 ```
 
-No system HarfBuzz is required: the JVM variant resolves its platform JNI
-runtime transitively, and native klibs embed the compiled HarfBuzz library.
+No system HarfBuzz is required: the JVM and Android variants resolve their JNI
+runtime transitively (the Android AAR ships `libharfbuzz_jni.so` for all four
+ABIs), and native klibs embed the compiled HarfBuzz library.
 Keep your Kotlin version in sync with the published klibs (Kotlin 2.4.21); a
 different Kotlin/Native version fails at the first HarfBuzz call with
 `IrLinkageError`.
+
+For Android apps on AGP 9, built-in Kotlin defaults to KGP 2.2.10, which cannot
+read Kotlin 2.4 metadata. Declare a matching Kotlin Gradle plugin in the root
+build so AGP aligns to it:
+
+```kotlin
+plugins {
+    id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
+}
+```
 
 ## Web setup
 
@@ -121,23 +134,37 @@ face) between threads, but give each shaping thread its own `HbFont` and
 - `HbBlob` — bytes/file, sub-blobs, references, bulk read into `ByteArray`.
 - `HbFace` — index, upem, glyph count, table tags/bytes, reference blob.
 - `HbFont` — scale/ppem, variations, glyph lookup by codepoint or name,
-  advances, extents, contour points, synthetic bold/slant, sub-fonts/parents.
+  advances, extents, contour points, synthetic bold/slant, sub-fonts/parents,
+  directional advances/origins, variable coordinates, OpenType metrics and
+  style values.
 - `HbBuffer` — UTF-8/16/32/codepoint/glyph input, direction/script/language,
   cluster level, flags, content type, replacement codepoint, glyph infos and
-  positions, text serialization.
-- `HbShapePlan` — reusable and cached plans, named shaper selection.
+  positions, reverse/append/normalize, text serialization.
+- `HbShapePlan` — reusable and cached plans, named shaper selection, feature tags.
 - `HbSet` / `HbMap` — HarfBuzz codepoint sets and maps, including
-  `*Unsigned` accessors for the full `uint32` codepoint/glyph-ID range.
+  `*Unsigned` accessors, copy/update/hash/intersection/subset helpers.
 - `HbUnicode` — script, general category, combining class, mirroring,
   compose/decompose using HarfBuzz's built-in Unicode database.
+- `HbSubset` / `HbSubsetInput` / `HbSubsetPlan` — glyph/unicode/table/name
+  sets, flags, axis pinning, glyph mappings and subsetting.
+- `HbFont.drawPath` — outline commands (move/line/quad/cubic/close).
+- `HbFont.paintGlyph` — COLR paint tree snapshot: transforms, clips, groups,
+  solid colors, gradients, images and color glyphs.
+- OpenType face APIs — names (`nameEntries`, UTF-8/16/32), metrics,
+  variable axes/named instances, color palettes/layers/SVG/PNG, math,
+  GSUB/GPOS lookups/features/scripts/languages, baselines, size parameters,
+  AAT feature types/selectors, and `HbFaceBuilder`.
 - `HbFeature`, `HbVariation`, `HbGlyphInfo`, `HbGlyphPosition`,
-  `HbFontExtents`, `HbGlyphExtents`, `HbDirection`, `HbClusterLevel`.
+  `HbFontExtents`, `HbGlyphExtents`, `HbColor`, `HbDirection`, `HbClusterLevel`.
 
-Not yet bound: HarfBuzz's optional draw/paint callbacks, subsetting,
-`hb_ot_layout`/`hb_ot_name`/`hb_ot_metrics`/`hb_ot_color`/`hb_ot_math`
-convenience APIs, AAT, and custom `hb_font_funcs_t`/`hb_unicode_funcs_t`
-callback tables. The core shaping pipeline is complete across all published
-targets.
+Counter-based APIs expose typed lists (`List<HbNameEntry>`, `List<HbVarAxis>`,
+`IntArray`, `List<HbPathCommand>`, ...).
+
+Not bound: custom `hb_font_funcs_t`, `hb_unicode_funcs_t`, `hb_draw_funcs_t`
+and `hb_paint_funcs_t` callback registration (snapshot APIs are provided
+instead), platform-specific text/font backends (FreeType, CoreText, DirectWrite,
+Uniscribe, GDI, GLib/GObject, Graphite2, ICU, Cairo, Fontations), HarfBuzz
+subset serialization helpers, and experimental GPU/raster/vector/outline APIs.
 
 ## License
 

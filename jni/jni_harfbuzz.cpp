@@ -1078,4 +1078,54 @@ Java_cn_enaium_harfbuzz_Jni_unicodeDecompose(JNIEnv *env, jobject, jint ab)
     return result;
 }
 
+
+JNIEXPORT jlong JNICALL
+Java_cn_enaium_harfbuzz_Jni_call(JNIEnv *env, jobject, jstring op,
+                                  jlong a0, jlong a1, jlong a2, jlong a3, jlong a4)
+{
+    std::string name = jstring_to_string(env, op);
+    return (jlong) hb_kmp_call(
+        name.c_str(),
+        (hb_kmp_word_t) a0, (hb_kmp_word_t) a1, (hb_kmp_word_t) a2,
+        (hb_kmp_word_t) a3, (hb_kmp_word_t) a4);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_cn_enaium_harfbuzz_Jni_callBuffer(JNIEnv *env, jobject, jstring op,
+                                        jlong a0, jlong a1, jlong a2, jlong a3, jlong a4,
+                                        jint capacity)
+{
+    std::string name = jstring_to_string(env, op);
+    std::vector<uint8_t> buffer((size_t) (capacity > 0 ? capacity : 64));
+    uint32_t needed = hb_kmp_call_buffer(
+        name.c_str(),
+        (hb_kmp_word_t) a0, (hb_kmp_word_t) a1, (hb_kmp_word_t) a2,
+        (hb_kmp_word_t) a3, (hb_kmp_word_t) a4,
+        buffer.data(), (uint32_t) buffer.size());
+    if (needed > buffer.size()) {
+        buffer.resize(needed);
+        needed = hb_kmp_call_buffer(
+            name.c_str(),
+            (hb_kmp_word_t) a0, (hb_kmp_word_t) a1, (hb_kmp_word_t) a2,
+            (hb_kmp_word_t) a3, (hb_kmp_word_t) a4,
+            buffer.data(), (uint32_t) buffer.size());
+    }
+    jbyteArray result = env->NewByteArray((jsize) needed);
+    if (needed) {
+        env->SetByteArrayRegion(result, 0, (jsize) needed, (const jbyte *) buffer.data());
+    }
+    return result;
+}
+
+JNIEXPORT jstring JNICALL
+Java_cn_enaium_harfbuzz_Jni_callString(JNIEnv *env, jobject, jstring op,
+                                        jlong a0, jlong a1, jlong a2, jlong a3, jlong a4)
+{
+    std::string name = jstring_to_string(env, op);
+    return take_string(env, hb_kmp_call_string(
+        name.c_str(),
+        (hb_kmp_word_t) a0, (hb_kmp_word_t) a1, (hb_kmp_word_t) a2,
+        (hb_kmp_word_t) a3, (hb_kmp_word_t) a4));
+}
+
 } // extern "C"

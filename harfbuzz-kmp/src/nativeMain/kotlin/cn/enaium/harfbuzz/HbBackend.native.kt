@@ -25,6 +25,9 @@
 package cn.enaium.harfbuzz
 
 import harfbuzz.hb_kmp_blob_create
+import harfbuzz.hb_kmp_call
+import harfbuzz.hb_kmp_call_buffer
+import harfbuzz.hb_kmp_call_string
 import harfbuzz.hb_kmp_blob_create_from_file
 import harfbuzz.hb_kmp_blob_data
 import harfbuzz.hb_kmp_blob_destroy
@@ -637,6 +640,41 @@ private object NativeBackend : HbBackend {
         if (hb_kmp_unicode_decompose(ab.toUInt(), a.ptr, b.ptr) == 0) null
         else intArrayOf(a.value.toInt(), b.value.toInt())
     }
+
+    override fun call(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): Long =
+        hb_kmp_call(op.cstr, a0.toULong(), a1.toULong(), a2.toULong(), a3.toULong(), a4.toULong()).toLong()
+
+    override fun callBuffer(
+        op: String,
+        a0: Long,
+        a1: Long,
+        a2: Long,
+        a3: Long,
+        a4: Long,
+        capacity: Int,
+    ): ByteArray {
+        var size = capacity.coerceAtLeast(64)
+        while (true) {
+            val out = ByteArray(size)
+            val needed = out.usePinned {
+                hb_kmp_call_buffer(
+                    op.cstr,
+                    a0.toULong(), a1.toULong(), a2.toULong(), a3.toULong(), a4.toULong(),
+                    it.addressOf(0), size.toUInt(),
+                ).toInt()
+            }
+            if (needed <= size) return out.copyOf(needed)
+            size = needed
+        }
+    }
+
+    override fun callString(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): String? =
+        takeString(
+            hb_kmp_call_string(
+                op.cstr,
+                a0.toULong(), a1.toULong(), a2.toULong(), a3.toULong(), a4.toULong(),
+            ),
+        )
 }
 
 private fun Long.ptr(): COpaquePointer? =

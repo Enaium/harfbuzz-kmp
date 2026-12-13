@@ -9,10 +9,11 @@ Build, architecture, test and release details live here.
 |---|---|
 | `harfbuzz/` | Upstream HarfBuzz submodule, pinned to `15.2.0` (`ed51d202cfd0c29372d3ee056eb0dc715688a410`) |
 | `harfbuzz-kmp/` | Published KMP library: common API, JVM/Native/JS/Wasm backends, C adapter, Emscripten glue |
-| `harfbuzz-kmp/native/` | Shared handle-based C adapter (`hb_kmp_api.c/.h`) used by JNI and Emscripten |
-| `jni/` | JNI bridge, CMake build, and per-OS/arch JVM artifact modules |
+| `harfbuzz-kmp/native/` | Handle API (`hb_kmp_api.c/.h`), extension dispatcher (`hb_kmp_extra.c`), Kotlin/Native amalgamation |
+| `jni/` | JNI bridge, CMake build, per-OS/arch JVM artifact modules, and the Android AAR module |
 | `examples/shape/` | JVM, Native and Kotlin/JS example plus the cross-platform self-check |
 | `examples/browser/` | wasmJs browser/Node example and wasm heap-growth regression test |
+| `jni/android-jvm/` | `harfbuzz-kmp-android-jvm` AAR: builds `libharfbuzz_jni.so` for four Android ABIs |
 | `.github/workflows/` | Test matrix and Maven Central publication |
 
 Version scheme: `1.0.0-fixed.15.2.0` = wrapper version + pinned HarfBuzz release.
@@ -25,25 +26,31 @@ Maven and npm share the same version.
 - `HbBackend` is the only runtime-specific layer:
   - JVM: JNI, `NativeLoader` extracts `libharfbuzz_jni` from
     `harfbuzz-kmp-jni-jvm-{os}-{arch}` resources.
+  - Android: reuses `src/jvmMain`; the `harfbuzz-kmp-android-jvm` AAR packages
+    per-ABI jniLibs, and `NativeLoader` calls `System.loadLibrary` on ART.
   - Kotlin/Native: cinterop over `hb_kmp_api.h`; each target embeds
     `build/native/<target>/libharfbuzz.a` into the published klib.
   - Kotlin/JS and Kotlin/Wasm: Emscripten module exported as
     `harfbuzz_wasm.js` + `harfbuzz_glue.js` (npm package).
 - `harfbuzz-kmp/native/hb_kmp_api.h` is the single C surface shared by JNI and
   Emscripten, so those two runtimes stay behaviorally aligned.
-- HarfBuzz is built statically with optional integrations disabled
-  (subset, raster, vector, GPU, FreeType, Cairo, GLib, ICU, Graphite, and
-  platform text shapers: CoreText/Uniscribe/DirectWrite). OpenType shaping is
-  always enabled.
+- API groups added after the original surface use a generic dispatcher:
+  `hb_kmp_call`, `hb_kmp_call_buffer` and `hb_kmp_call_string`. Each runtime
+  implements only those three methods; new APIs are C switch cases plus
+  Kotlin extensions in `HarfBuzzExtra.kt`. Buffer payloads are little-endian.
+- HarfBuzz core and `harfbuzz-subset` are built statically. Image backends
+  (raster, vector, GPU), FreeType, Cairo, GLib, ICU, Graphite, and platform
+  text shapers (CoreText/Uniscribe/DirectWrite) are disabled.
 
 ## Prerequisites
 
 - JDK 21 for Gradle builds and JVM tests.
 - CMake 3.21+.
 - Emscripten SDK for the web module (`EMSDK`, `-Pwasm.emsdk=...`, or `~/emsdk`).
-- Android NDK 27 for `androidNative*` static libraries.
+- Android SDK 36 and NDK 27 for the Android JVM AAR and `androidNative*`
+  static libraries. The AAR metadata requires consumers to use compileSdk 36.
 - Cross toolchains when applicable:
-  `aarch64-linux-gnu-*`, `arm-linux-gnueabihf-*`, `x86_64-w64-mingw32-*`.
+  `aarch64-linux-gnu-*`, `x86_64-w64-mingw32-*`.
 
 ```bash
 git submodule update --init --recursive
@@ -56,6 +63,10 @@ git submodule update --init --recursive
 ./gradlew :harfbuzz-kmp:jvmTest
 ./gradlew :harfbuzz-kmp:macosArm64Test
 JAVA_TOOL_OPTIONS='-Xcheck:jni' ./gradlew :harfbuzz-kmp:jvmTest
+
+./gradlew :harfbuzz-kmp:compileAndroidMain
+./gradlew :android-jvm:assembleRelease
+./gradlew :harfbuzz-kmp:bundleAndroidMainAar
 ```
 
 - `build` skips tvOS/watchOS simulator tests when the matching Xcode runtime
@@ -65,6 +76,11 @@ JAVA_TOOL_OPTIONS='-Xcheck:jni' ./gradlew :harfbuzz-kmp:jvmTest
   break `build`.
 - Native targets whose toolchain is unavailable still compile bindings-only
   klibs; publish them only from a runner that built the archive.
+- Kotlin/Native cinterop links three archives from
+  `build/native/<target>/`: `libharfbuzz.a`, `libharfbuzz-subset.a`,
+  `libharfbuzz-kmp.a`. Keep all three in the cinterop options.
+- JNI and wasm link core + subset. Enabling subset adds noticeable C++ compile
+  time to clean builds.
 - Cross-compiled examples are used as link checks:
   `:examples:shape:linkDebugExecutableMingwX64`,
   `:examples:shape:linkDebugSharedAndroidNativeArm64` (and the other ABIs).
@@ -90,11 +106,12 @@ mask pointers with `>>> 0`. Do not cache heap views at module init.
 
 - `watchosArm32` (armv7k) is not built: Xcode 27 dropped armv7k linking.
 - Kotlin 2.4 has no `wasmWasi` target, so no WASI publication.
-- Android JVM (`android`/AAR) is not published; only `androidNative*`.
-- `linuxArm32Hfp`, `watchosX64`, `tvosX64` are deprecated upstream but remain
-  until Kotlin removes them.
+- Android JVM (`android`/AAR) and `androidNative*` are both published; the
+  former reuses the JVM JNI bridge, the latter embeds static HarfBuzz.
+- `watchosX64`, `tvosX64` are deprecated upstream but remain until Kotlin
+  removes them.
 - JVM artifacts exist for linux/darwin x86_64+aarch64 and windows x86_64. No
-  windows-aarch64 or linux-arm32 JNI artifact.
+  windows-aarch64 JNI artifact.
 
 ## Publishing
 
@@ -104,8 +121,8 @@ Maven Central publications are split across runners; do not run
 | Runner | Publications |
 |---|---|
 | macOS | metadata, jvm, all Apple klibs, `jni-jvm-darwin-*` |
-| Linux | linuxX64/linuxArm64/linuxArm32Hfp/mingwX64 klibs, js klib, `jni-jvm-linux-*` |
-| Android | four `androidNative*` klibs |
+| Linux | linuxX64/linuxArm64/mingwX64 klibs, js klib, `jni-jvm-linux-*` |
+| Android | `android` AAR + `harfbuzz-kmp-android-jvm` AAR + four `androidNative*` klibs |
 | Windows | `jni-jvm-windows-x86_64` |
 | Web | wasmJs klib |
 
@@ -137,6 +154,8 @@ from a developer machine:
   (androidNative klibs + shared-lib link checks), Web (Emscripten, JS/Wasm
   examples, heap-growth test).
 - `.github/workflows/publish.yml`: Maven Central publication matrix above.
+  The Android job publishes `harfbuzz-kmp-android-jvm` before
+  `harfbuzz-kmp-android` so the POM dependency resolves during validation.
 - `.gitmodules` uses the requested SSH URL. Hosted runners have no user SSH
   key, so workflows check out with `submodules: false` and then run:
   `git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive`.
@@ -148,7 +167,15 @@ from a developer machine:
 - `HarfBuzz.shape`/`shapeFull` cast to the internal handle wrapper.
 - File-loading failures destroy the created blob/face before throwing.
 - Use the `*Unsigned` set/map APIs for values above `Int.MAX_VALUE`.
+- `jni/android-jvm/consumer-rules.pro` keeps `cn.enaium.harfbuzz.Jni`; JNI
+  symbol lookup breaks if R8 renames it. Do not remove that rule.
+- The Android AAR strips `libharfbuzz_jni.so` with the NDK's `llvm-strip`;
+  unstripped libraries are ~90 MB per ABI.
 - Shapes/serialization are bulk-marshaled; avoid per-glyph JNI/JS crossings.
+- `HarfBuzzExtra.kt` holds the extended API. Draw and paint use snapshot
+  buffers; custom callback registration is intentionally not exposed.
 - Test fonts are embedded from the HarfBuzz suite (Roboto: Apache-2.0;
   AdobeVFPrototype: Adobe test font). Keep attribution when changing fixtures.
+- `HarfBuzzExtraTest` covers names, variable axes, layout queries, subsetting,
+  face builder, collections, outlines and default color/math/AAT paths.
 - The README must stay consumer-only; build/release details belong in this file.

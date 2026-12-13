@@ -200,3 +200,6 @@ internal external fun hb_kmp_unicode_combining_class(codepoint: Int): Int
 internal external fun hb_kmp_unicode_mirroring(codepoint: Int): Int
 internal external fun hb_kmp_unicode_compose(a: Int, b: Int, out: Int32Array): Int
 internal external fun hb_kmp_unicode_decompose(ab: Int, out: Int32Array): Int
+internal external fun hb_kmp_call(op: String, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): Int
+internal external fun hb_kmp_call_buffer(op: String, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int, capacity: Int): Int8Array
+internal external fun hb_kmp_call_string(op: String, a0: Int, a1: Int, a2: Int, a3: Int, a4: Int): String?

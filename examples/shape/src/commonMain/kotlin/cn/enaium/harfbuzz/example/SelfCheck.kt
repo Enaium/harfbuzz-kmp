@@ -13,6 +13,17 @@ import cn.enaium.harfbuzz.HbShapePlan
 import cn.enaium.harfbuzz.HbTag
 import cn.enaium.harfbuzz.HbUnicode
 import cn.enaium.harfbuzz.HbVariation
+import cn.enaium.harfbuzz.HbSubset
+import cn.enaium.harfbuzz.HbOtLayoutTable
+import cn.enaium.harfbuzz.nameEntries
+import cn.enaium.harfbuzz.nameString
+import cn.enaium.harfbuzz.otLayoutFeatureTags
+import cn.enaium.harfbuzz.otLayoutLookupCount
+import cn.enaium.harfbuzz.otVarAxes
+import cn.enaium.harfbuzz.varCoordsDesign
+import cn.enaium.harfbuzz.ptem
+import cn.enaium.harfbuzz.collectUnicodes
+import cn.enaium.harfbuzz.hasVariationData
 
 private fun <T> withFont(bytes: ByteArray, block: (HbFace, HbFont) -> T): T =
     HbBlob.fromBytes(bytes).use { blob ->
@@ -90,6 +101,26 @@ fun runSelfCheck() {
         check(advances(font, "abc").contentEquals(intArrayOf(508, 575, 486)))
         font.setVariations(listOf(HbVariation(HbTag.fromString("wght"), 700f)))
         check(advances(font, "abc").contentEquals(intArrayOf(531, 617, 513)))
+    }
+
+    println("self-check: extended api")
+    withFont(ExampleFont.robotoAbc) { face, font ->
+        check(face.nameEntries().isNotEmpty())
+        check(face.nameString(1)?.isNotBlank() == true)
+        check(font.ptem() == 0f)
+        check(face.collectUnicodes().use { 'a'.code in it })
+        HbSubset.input().use { input ->
+            input.keepEverything()
+            val subset = checkNotNull(HbSubset.subset(face, input))
+            subset.use { check(it.upem == face.upem) }
+        }
+    }
+    withFont(ExampleFont.adobeVariable) { face, font ->
+        check(face.hasVariationData())
+        check(face.otVarAxes().isNotEmpty())
+        check(font.varCoordsDesign().isNotEmpty())
+        check(face.otLayoutFeatureTags(HbOtLayoutTable.GPOS).isNotEmpty())
+        check(face.otLayoutLookupCount(HbOtLayoutTable.GPOS) > 0)
     }
 
     println("self-check: feature")

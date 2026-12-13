@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.maven.publish)
 }
 
@@ -42,7 +43,6 @@ fun canBuildNativeTarget(targetName: String): Boolean = when {
     targetName == "linuxX64" && hostOs.isLinux -> true
     targetName == "linuxArm64" && hostOs.isLinux &&
         (hostArch == "aarch64" || hostArch == "arm64" || hasTool("aarch64-linux-gnu-gcc")) -> true
-    targetName == "linuxArm32Hfp" && hostOs.isLinux && hasTool("arm-linux-gnueabihf-gcc") -> true
     targetName == "mingwX64" && (hostOs.isLinux || hostOs.isMacOsX) && hasTool("x86_64-w64-mingw32-gcc") -> true
     targetName.startsWith("androidNative") && androidNdkPath() != null -> true
     else -> false
@@ -104,6 +104,24 @@ kotlin {
         }
     }
 
+    // ==================== Android (JVM) ====================
+    // Reuses the JVM implementation. The companion :android-jvm AAR packages
+    // libharfbuzz_jni.so for every Android ABI; NativeLoader falls back to
+    // System.loadLibrary on Android.
+    android {
+        namespace = "cn.enaium.harfbuzz"
+        compileSdk = 36
+        minSdk = 24
+
+        compilations.configureEach {
+            compileTaskProvider.configure {
+                compilerOptions {
+                    jvmTarget.set(JvmTarget.JVM_21)
+                }
+            }
+        }
+    }
+
     // ==================== Native ====================
     macosArm64()
     macosX64()
@@ -119,7 +137,6 @@ kotlin {
     watchosSimulatorArm64()
     linuxX64()
     linuxArm64()
-    linuxArm32Hfp()
     mingwX64()
     androidNativeArm64()
     androidNativeArm32()
@@ -150,6 +167,8 @@ kotlin {
                         extraOpts(
                             "-libraryPath", outputDir.absolutePath,
                             "-staticLibrary", "libharfbuzz.a",
+                            "-staticLibrary", "libharfbuzz-subset.a",
+                            "-staticLibrary", "libharfbuzz-kmp.a",
                         )
                     }
                 }
@@ -178,7 +197,7 @@ kotlin {
             "iosArm64", "iosX64", "iosSimulatorArm64",
             "tvosArm64", "tvosX64", "tvosSimulatorArm64",
             "watchosArm64", "watchosDeviceArm64", "watchosX64", "watchosSimulatorArm64",
-            "linuxX64", "linuxArm64", "linuxArm32Hfp",
+            "linuxX64", "linuxArm64",
             "mingwX64",
             "androidNativeArm64", "androidNativeArm32", "androidNativeX64", "androidNativeX86",
         )
@@ -195,7 +214,7 @@ kotlin {
             getByName("${target}Main").dependsOn(appleMain)
             getByName("${target}Test").dependsOn(appleTest)
         }
-        listOf("linuxX64", "linuxArm64", "linuxArm32Hfp").forEach { target ->
+        listOf("linuxX64", "linuxArm64").forEach { target ->
             getByName("${target}Main").dependsOn(linuxMain)
             getByName("${target}Test").dependsOn(linuxTest)
         }
@@ -224,6 +243,12 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        getByName("androidMain") {
+            kotlin.srcDir("src/jvmMain/kotlin")
+            dependencies {
+                api(project(":android-jvm"))
+            }
+        }
         jsMain.dependencies {
             implementation(libs.kotlinx.browser)
         }
@@ -242,7 +267,7 @@ val allNativeTargets = listOf(
     "iosArm64", "iosX64", "iosSimulatorArm64",
     "tvosArm64", "tvosX64", "tvosSimulatorArm64",
     "watchosArm64", "watchosDeviceArm64", "watchosX64", "watchosSimulatorArm64",
-    "linuxX64", "linuxArm64", "linuxArm32Hfp",
+    "linuxX64", "linuxArm64",
     "mingwX64",
     "androidNativeArm64", "androidNativeArm32", "androidNativeX64", "androidNativeX86",
 )
@@ -366,17 +391,6 @@ if (hostOs.isMacOsX) {
             ),
         )
     }
-    if (hasTool("arm-linux-gnueabihf-gcc")) {
-        registerNativeBuildTasks(
-            "linuxArm32Hfp",
-            listOf(
-                "-DCMAKE_SYSTEM_NAME=Linux",
-                "-DCMAKE_SYSTEM_PROCESSOR=arm",
-                "-DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc",
-                "-DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++",
-            ),
-        )
-    }
     if (hasTool("x86_64-w64-mingw32-gcc")) {
         registerNativeBuildTasks(
             "mingwX64",
@@ -419,8 +433,9 @@ mavenPublishing {
         name.set("harfbuzz-kmp")
         description.set(
             "Kotlin Multiplatform bindings for HarfBuzz. " +
-                "JVM uses a self-contained JNI shared library; native targets embed the statically " +
-                "compiled HarfBuzz library into the published klib; wasmJs uses an Emscripten module.",
+                "JVM and Android use a self-contained JNI shared library; native targets embed the " +
+                "statically compiled HarfBuzz library into the published klib; wasmJs uses an " +
+                "Emscripten module. The Android AAR ships libharfbuzz_jni.so for all four ABIs.",
         )
         url.set("https://github.com/Enaium/harfbuzz-kmp")
         inceptionYear.set("2026")
@@ -527,7 +542,9 @@ tasks.register<Exec>("linkWasmHarfBuzz") {
         commandLine(
             wasmEmcc.absolutePath,
             sharedNativeDir.resolve("hb_kmp_api.c").absolutePath,
+            sharedNativeDir.resolve("hb_kmp_extra.c").absolutePath,
             File(wasmOutput, "libharfbuzz.a").absolutePath,
+            File(wasmOutput, "libharfbuzz-subset.a").absolutePath,
             "-I${harfbuzzDir.absolutePath}/src",
             "-I${sharedNativeDir.absolutePath}",
             "-o", File(wasmOutput, "harfbuzz_wasm.js").absolutePath,
@@ -541,8 +558,10 @@ tasks.register<Exec>("linkWasmHarfBuzz") {
         )
     }
     inputs.file(sharedNativeDir.resolve("hb_kmp_api.c"))
+    inputs.file(sharedNativeDir.resolve("hb_kmp_extra.c"))
     inputs.file(sharedNativeDir.resolve("hb_kmp_api.h"))
     inputs.file(File(wasmOutput, "libharfbuzz.a"))
+    inputs.file(File(wasmOutput, "libharfbuzz-subset.a"))
     inputs.property("harfbuzzRevision", harfbuzzRevision)
     outputs.file(File(wasmOutput, "harfbuzz_wasm.js"))
     outputs.file(File(wasmOutput, "harfbuzz_wasm.wasm"))

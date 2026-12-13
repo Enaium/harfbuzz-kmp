@@ -1,6 +1,5 @@
-# Builds HarfBuzz as a static library for the Emscripten (wasmJs) target.
-# Gradle's linkWasmHarfBuzz task links hb_kmp_api.c together with this archive
-# and produces the harfbuzz_wasm.js module driven by the JS glue.
+# Builds HarfBuzz core + subset static libraries for the Emscripten (wasmJs)
+# target. Gradle's linkWasmHarfBuzz task links the C wrapper with both archives.
 cmake_minimum_required(VERSION 3.21)
 project(harfbuzz-kmp-wasm C CXX)
 
@@ -18,7 +17,7 @@ endif()
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_UTILS OFF CACHE BOOL "" FORCE)
-set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
 set(HB_BUILD_RASTER OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_GPU OFF CACHE BOOL "" FORCE)
@@ -43,4 +42,11 @@ add_custom_command(
     DEPENDS harfbuzz
     COMMENT "Copying HarfBuzz static library for wasm"
 )
-add_custom_target(harfbuzz-kmp-wasm-merged ALL DEPENDS ${HB_KMP_OUTPUT_DIR}/libharfbuzz.a)
+add_custom_command(
+    OUTPUT ${HB_KMP_OUTPUT_DIR}/libharfbuzz-subset.a
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:harfbuzz-subset> ${HB_KMP_OUTPUT_DIR}/libharfbuzz-subset.a
+    DEPENDS harfbuzz-subset
+    COMMENT "Copying HarfBuzz subset static library for wasm"
+)
+add_custom_target(harfbuzz-kmp-wasm-merged ALL
+    DEPENDS ${HB_KMP_OUTPUT_DIR}/libharfbuzz.a ${HB_KMP_OUTPUT_DIR}/libharfbuzz-subset.a)

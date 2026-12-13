@@ -44,6 +44,36 @@ extern "C" {
 typedef void *hb_kmp_handle_t;
 typedef uint32_t hb_kmp_tag_t;
 
+/*
+ * Word width used by the generic op dispatcher. Handles are pointer-sized:
+ * 64-bit on JVM/native, 32-bit in WebAssembly. Keeping the wasm ABI 32-bit
+ * avoids BigInt marshalling in the JS glue.
+ */
+#ifdef __EMSCRIPTEN__
+typedef uint32_t hb_kmp_word_t;
+#else
+typedef uint64_t hb_kmp_word_t;
+#endif
+
+/*
+ * Generic extension dispatcher, used for API groups added after the original
+ * handle-specific surface. `op` is a stable lowercase operation name; the
+ * meaning of a0..a4 and the result is defined by AGENTS.md/API docs.
+ */
+hb_kmp_word_t hb_kmp_call(const char *op,
+                          hb_kmp_word_t a0, hb_kmp_word_t a1,
+                          hb_kmp_word_t a2, hb_kmp_word_t a3,
+                          hb_kmp_word_t a4);
+uint32_t hb_kmp_call_buffer(const char *op,
+                            hb_kmp_word_t a0, hb_kmp_word_t a1,
+                            hb_kmp_word_t a2, hb_kmp_word_t a3,
+                            hb_kmp_word_t a4,
+                            void *out, uint32_t capacity);
+char *hb_kmp_call_string(const char *op,
+                         hb_kmp_word_t a0, hb_kmp_word_t a1,
+                         hb_kmp_word_t a2, hb_kmp_word_t a3,
+                         hb_kmp_word_t a4);
+
 /* ==================== library / common ==================== */
 
 char *hb_kmp_version_string(void);

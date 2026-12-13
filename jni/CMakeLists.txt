@@ -14,7 +14,7 @@ endif()
 # library, so the JVM artifact has no external HarfBuzz dependency.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_UTILS OFF CACHE BOOL "" FORCE)
-set(HB_BUILD_SUBSET OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_SUBSET ON CACHE BOOL "" FORCE)
 set(HB_BUILD_RASTER OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_GPU OFF CACHE BOOL "" FORCE)
@@ -39,6 +39,7 @@ set_target_properties(harfbuzz PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(harfbuzz_jni SHARED
     jni_harfbuzz.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../harfbuzz-kmp/native/hb_kmp_api.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../harfbuzz-kmp/native/hb_kmp_extra.c
 )
 set_target_properties(harfbuzz_jni PROPERTIES OUTPUT_NAME harfbuzz_jni)
 
@@ -60,7 +61,7 @@ if(JNI_INCLUDE_DIR_PLATFORM)
     target_include_directories(harfbuzz_jni PRIVATE ${JNI_INCLUDE_DIR_PLATFORM})
 endif()
 
-target_link_libraries(harfbuzz_jni PRIVATE harfbuzz)
+target_link_libraries(harfbuzz_jni PRIVATE harfbuzz harfbuzz-subset)
 
 if(WIN32)
     set_target_properties(harfbuzz_jni PROPERTIES PREFIX "")

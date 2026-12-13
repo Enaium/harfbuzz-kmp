@@ -827,5 +827,44 @@ export async function initHarfBuzz(options = {}) {
         return result;
     };
 
+
+    globalThis.hb_kmp_call = (op, a0, a1, a2, a3, a4) => {
+        const s = allocStr(op);
+        const result = Module._hb_kmp_call(s, a0 >>> 0, a1 >>> 0, a2 >>> 0, a3 >>> 0, a4 >>> 0);
+        free(s >>> 0);
+        return result;
+    };
+
+    globalThis.hb_kmp_call_buffer = (op, a0, a1, a2, a3, a4, capacity) => {
+        const s = allocStr(op);
+        let cap = capacity >>> 0;
+        if (!cap) cap = 64;
+        let p = malloc(cap);
+        let needed = Module._hb_kmp_call_buffer(
+            s, a0 >>> 0, a1 >>> 0, a2 >>> 0, a3 >>> 0, a4 >>> 0, p, cap,
+        );
+        if (needed > cap) {
+            free(p >>> 0);
+            cap = needed;
+            p = malloc(cap);
+            needed = Module._hb_kmp_call_buffer(
+                s, a0 >>> 0, a1 >>> 0, a2 >>> 0, a3 >>> 0, a4 >>> 0, p, cap,
+            );
+        }
+        const out = copyU8(p, needed);
+        free(p >>> 0);
+        free(s >>> 0);
+        return out;
+    };
+
+    globalThis.hb_kmp_call_string = (op, a0, a1, a2, a3, a4) => {
+        const s = allocStr(op);
+        const result = Module._hb_kmp_call_string(
+            s, a0 >>> 0, a1 >>> 0, a2 >>> 0, a3 >>> 0, a4 >>> 0,
+        );
+        free(s >>> 0);
+        return readAndFree(result);
+    };
+
     return Module;
 }

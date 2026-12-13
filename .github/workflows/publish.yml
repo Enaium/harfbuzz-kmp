@@ -10,10 +10,11 @@ name: Publish
 #   macos-latest   -> :harfbuzz-kmp metadata + jvm + all Apple klibs (with the
 #                     embedded HarfBuzz static library built on this runner)
 #                     + harfbuzz-kmp-jni-jvm-darwin-{aarch64,x86_64}
-#   ubuntu-latest  -> :harfbuzz-kmp linuxX64/linuxArm64/linuxArm32Hfp/mingwX64
+#   ubuntu-latest  -> :harfbuzz-kmp linuxX64/linuxArm64/mingwX64
 #                     klibs (cross-compiled where needed) + the js klib
 #                     + harfbuzz-kmp-jni-jvm-linux-{x86_64,aarch64}
-#   ubuntu-latest  -> :harfbuzz-kmp androidNative klibs (NDK)
+#   ubuntu-latest  -> :harfbuzz-kmp android AAR + harfbuzz-kmp-android-jvm AAR
+#                     + androidNative klibs (NDK)
 #   windows-latest -> harfbuzz-kmp-jni-jvm-windows-x86_64
 #   ubuntu-latest  -> :harfbuzz-kmp wasmJs klib
 #
@@ -108,7 +109,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
-            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
             gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
 
       - uses: gradle/actions/setup-gradle@v6
@@ -127,7 +127,6 @@ jobs:
           -Psigning.password="${{ secrets.SIGNING_PASSWORD }}"
           :harfbuzz-kmp:publishLinuxX64PublicationToMavenCentralRepository
           :harfbuzz-kmp:publishLinuxArm64PublicationToMavenCentralRepository
-          :harfbuzz-kmp:publishLinuxArm32HfpPublicationToMavenCentralRepository
           :harfbuzz-kmp:publishMingwX64PublicationToMavenCentralRepository
           :harfbuzz-kmp:publishJsPublicationToMavenCentralRepository
           :jni-jvm-linux-x86_64:publishMavenPublicationToMavenCentralRepository
@@ -138,7 +137,7 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
 
   publish-android:
-    name: Publish Android native klibs
+    name: Publish Android JVM and native artifacts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -167,6 +166,24 @@ jobs:
       - name: Decode signing key
         run: |
           echo "${{ secrets.SIGNING_KEY }}" | tr -d ' \n' | base64 -d > "$RUNNER_TEMP/signing-key.gpg"
+
+      - name: Publish Android JVM AARs
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            -Psigning.keyId="${{ secrets.SIGNING_KEY_ID }}" \
+            -Psigning.secretKeyRingFile="${{ runner.temp }}/signing-key.gpg" \
+            -Psigning.password="${{ secrets.SIGNING_PASSWORD }}" \
+            :android-jvm:publishMavenPublicationToMavenCentralRepository \
+            --continue
+          ./gradlew --no-daemon --stacktrace \
+            -Psigning.keyId="${{ secrets.SIGNING_KEY_ID }}" \
+            -Psigning.secretKeyRingFile="${{ runner.temp }}/signing-key.gpg" \
+            -Psigning.password="${{ secrets.SIGNING_PASSWORD }}" \
+            :harfbuzz-kmp:publishAndroidPublicationToMavenCentralRepository \
+            --continue
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
 
       - name: Publish androidNative klibs
         run: >

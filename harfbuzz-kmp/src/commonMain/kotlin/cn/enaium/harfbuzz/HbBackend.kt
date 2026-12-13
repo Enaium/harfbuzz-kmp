@@ -210,6 +210,12 @@ internal interface HbBackend {
     fun unicodeMirroring(codepoint: Int): Int
     fun unicodeCompose(a: Int, b: Int): Int?
     fun unicodeDecompose(ab: Int): IntArray?
+
+    // ==================== generic extension dispatcher ====================
+
+    fun call(op: String, a0: Long = 0, a1: Long = 0, a2: Long = 0, a3: Long = 0, a4: Long = 0): Long
+    fun callBuffer(op: String, a0: Long = 0, a1: Long = 0, a2: Long = 0, a3: Long = 0, a4: Long = 0, capacity: Int = 64): ByteArray
+    fun callString(op: String, a0: Long = 0, a1: Long = 0, a2: Long = 0, a3: Long = 0, a4: Long = 0): String?
 }
 
 internal expect fun createHbBackend(): HbBackend

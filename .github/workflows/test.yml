@@ -9,9 +9,9 @@ name: Test
 # Builds and tests each platform on a runner that can build it:
 #
 #   macOS   -> JVM tests, macosArm64 tests, darwin JNI artifacts, examples
-#   Linux   -> JVM + linuxX64 tests, linux/arm64/arm32/mingw klibs, linux JNI
+#   Linux   -> JVM + linuxX64 tests, linux/arm64/mingw klibs, linux JNI
 #   Windows -> JVM tests, windows JNI artifact
-#   Android -> the four androidNative klibs (NDK)
+#   Android -> the android JVM AAR (NDK) and the four androidNative klibs
 #   Web     -> Emscripten module, Kotlin/JS and Kotlin/Wasm examples under Node
 #
 # The exact set of native targets is listed in harfbuzz-kmp/build.gradle.kts.
@@ -96,7 +96,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
-            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf \
             gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
 
       - uses: gradle/actions/setup-gradle@v6
@@ -117,11 +116,10 @@ jobs:
           ./gradlew --no-daemon :examples:shape:jvmRun
           ./gradlew --no-daemon :examples:shape:runDebugExecutableLinuxX64
 
-      - name: Cross-compile linuxArm64, linuxArm32Hfp and mingwX64 klibs
+      - name: Cross-compile linuxArm64 and mingwX64 klibs
         run: >
           ./gradlew --no-daemon --stacktrace
           :harfbuzz-kmp:compileKotlinLinuxArm64
-          :harfbuzz-kmp:compileKotlinLinuxArm32Hfp
           :harfbuzz-kmp:compileKotlinMingwX64
           :examples:shape:linkDebugExecutableMingwX64
 
@@ -162,7 +160,7 @@ jobs:
           :jni-jvm-windows-x86_64:processResources
 
   test-android:
-    name: Test Android native
+    name: Test Android JVM and native
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -187,6 +185,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: false
+
+      - name: Build Android JVM AAR
+        run: >
+          ./gradlew --no-daemon --stacktrace
+          :harfbuzz-kmp:compileAndroidMain
+          :android-jvm:assembleRelease
+          :harfbuzz-kmp:bundleAndroidMainAar
+
+      - name: Verify AAR native libraries
+        run: |
+          AAR=jni/android-jvm/build/outputs/aar/android-jvm-release.aar
+          unzip -l "$AAR"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -l "$AAR" | grep -q "jni/$abi/libharfbuzz_jni.so"
+          done
 
       - name: Compile androidNative klibs
         run: >

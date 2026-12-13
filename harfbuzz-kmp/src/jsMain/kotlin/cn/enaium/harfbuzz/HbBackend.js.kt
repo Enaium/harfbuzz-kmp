@@ -294,6 +294,24 @@ private object JsBackend : HbBackend {
         val out = Int32Array(2)
         return if (hb_kmp_unicode_decompose(ab, out) == 0) null else out.toIntArray()
     }
+    override fun call(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): Long =
+        hb_kmp_call(op, a0.toInt(), a1.toInt(), a2.toInt(), a3.toInt(), a4.toInt()).toLong()
+
+    override fun callBuffer(
+        op: String,
+        a0: Long,
+        a1: Long,
+        a2: Long,
+        a3: Long,
+        a4: Long,
+        capacity: Int,
+    ): ByteArray = hb_kmp_call_buffer(
+        op, a0.toInt(), a1.toInt(), a2.toInt(), a3.toInt(), a4.toInt(), capacity,
+    ).toByteArray()
+
+    override fun callString(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): String? =
+        hb_kmp_call_string(op, a0.toInt(), a1.toInt(), a2.toInt(), a3.toInt(), a4.toInt())
 }
+
 
 internal actual fun createHbBackend(): HbBackend = JsBackend

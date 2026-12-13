@@ -184,4 +184,8 @@ internal object Jni {
     external fun unicodeMirroring(codepoint: Int): Int
     external fun unicodeCompose(a: Int, b: Int): Int
     external fun unicodeDecompose(ab: Int): IntArray?
+
+    external fun call(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): Long
+    external fun callBuffer(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long, capacity: Int): ByteArray
+    external fun callString(op: String, a0: Long, a1: Long, a2: Long, a3: Long, a4: Long): String?
 }
