@@ -34,13 +34,6 @@ set(HB_HAVE_GDI OFF CACHE BOOL "" FORCE)
 set(HB_HAVE_DIRECTWRITE OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_GPU_DEMO OFF CACHE STRING "" FORCE)
 
-# glibc 2.38+ redirects strtol to __isoc23_strtol under _GNU_SOURCE. The
-# Kotlin/Native linker uses an older sysroot, so disable that redirect when
-# building Linux static libraries.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    add_compile_options(-include "${CMAKE_CURRENT_SOURCE_DIR}/glibc_compat.h")
-endif()
-
 add_subdirectory(${HB_SOURCE_DIR} harfbuzz)
 set_target_properties(harfbuzz PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
