@@ -98,6 +98,20 @@ fun runSelfCheck() {
     check(HbVariation.fromString("wght=700").value == 700f)
 
     println("self-check: set")
+    val high = 0x80000001u
+    HbSet.create().use { set ->
+        set.addUnsigned(high)
+        check(set.containsUnsigned(high))
+        check(set.minUInt == high && set.maxUInt == high)
+        check(set.nextUInt(0u) == high)
+        check(set.toUIntArray().contentEquals(UIntArray(1) { high }))
+    }
+    HbMap.create().use { map ->
+        map.setUnsigned(high, high + 1u)
+        check(map.getUnsigned(high) == high + 1u)
+        check(map.keysUnsigned().contentEquals(UIntArray(1) { high }))
+    }
+
     HbSet.of(1, 2, 3).use { set ->
         check(set.size == 3 && 2 in set)
         check(set.toIntArray().contentEquals(intArrayOf(1, 2, 3)))

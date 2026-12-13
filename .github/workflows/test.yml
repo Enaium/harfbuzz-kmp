@@ -27,7 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -74,7 +79,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -121,7 +131,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -152,7 +167,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -186,7 +206,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -224,3 +249,9 @@ jobs:
         run: |
           ./gradlew --no-daemon --stacktrace -Pwasm.emsdk="$HOME/emsdk" :examples:browser:copyWebAssets
           node examples/browser/build/browserApp/browser-node-test.mjs
+
+      - name: Run the wasm heap-growth regression test
+        run: |
+          cp examples/browser/memory-growth-test.mjs examples/browser/build/browserApp/
+          cd examples/browser/build/browserApp
+          node memory-growth-test.mjs

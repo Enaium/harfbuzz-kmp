@@ -37,6 +37,8 @@ import java.security.MessageDigest
 internal object NativeLoader {
     private const val LIB_NAME = "harfbuzz_jni"
     private const val RESOURCE_BASE = "/cn/enaium/harfbuzz/native"
+    private const val TEMP_PREFIX = "harfbuzz-kmp-"
+    private const val TEMP_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
     fun load() {
         val resourceError = try {
@@ -83,7 +85,7 @@ internal object NativeLoader {
     private fun extractToTemp(bytes: ByteArray, libFile: String): File {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         val hex = digest.joinToString("") { "%02x".format(it) }.take(16)
-        val tempDir = File(System.getProperty("java.io.tmpdir"), "harfbuzz-kmp-$hex")
+        val tempDir = File(System.getProperty("java.io.tmpdir"), "$TEMP_PREFIX$hex")
         tempDir.mkdirs()
         val target = File(tempDir, libFile)
         if (!target.isFile || target.length().toInt() != bytes.size) {
@@ -91,7 +93,23 @@ internal object NativeLoader {
             tmp.writeBytes(bytes)
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        cleanupOldTempDirs(tempDir)
         return target
+    }
+
+    /** Removes extraction directories from older versions of the binding. */
+    private fun cleanupOldTempDirs(keep: File) {
+        val root = keep.parentFile ?: return
+        val cutoff = System.currentTimeMillis() - TEMP_MAX_AGE_MS
+        root.listFiles()?.forEach { candidate ->
+            if (candidate != keep &&
+                candidate.isDirectory &&
+                candidate.name.startsWith(TEMP_PREFIX) &&
+                candidate.lastModified() < cutoff
+            ) {
+                runCatching { candidate.deleteRecursively() }
+            }
+        }
     }
 
     private fun detectClassifier(): String {

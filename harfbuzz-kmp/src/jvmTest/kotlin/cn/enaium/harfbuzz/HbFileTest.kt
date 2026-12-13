@@ -3,6 +3,7 @@ package cn.enaium.harfbuzz
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class HbFileTest {
@@ -24,6 +25,19 @@ class HbFileTest {
             }
         } finally {
             file.delete()
+        }
+    }
+
+    @Test
+    fun invalidFilesFailWithoutLeakingHandles() {
+        val empty = File.createTempFile("harfbuzz-kmp-empty-", ".ttf")
+        try {
+            assertFailsWith<IllegalArgumentException> { HbBlob.fromFile(empty.absolutePath) }
+            assertFailsWith<IllegalArgumentException> { HbFace.fromFile(empty.absolutePath) }
+            assertFailsWith<IllegalArgumentException> { HbBlob.fromFile("${empty.absolutePath}.missing") }
+            assertFailsWith<IllegalArgumentException> { HbFace.fromFile("${empty.absolutePath}.missing") }
+        } finally {
+            empty.delete()
         }
     }
 }

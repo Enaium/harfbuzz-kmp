@@ -4,26 +4,15 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Platforms](https://img.shields.io/badge/platform-JVM%20%7C%20Native%20%7C%20JS%20%7C%20Wasm-6A4C93)]()
 
-Kotlin Multiplatform bindings (Gradle 9.9.4, Kotlin 2.4.21) for [HarfBuzz](https://github.com/harfbuzz/harfbuzz),
+Kotlin Multiplatform bindings for [HarfBuzz](https://github.com/harfbuzz/harfbuzz),
 the OpenType shaping engine. One common API (`cn.enaium.harfbuzz`) for the JVM,
-Kotlin/Native, Kotlin/JS and Kotlin/Wasm, wrapping upstream HarfBuzz 15.2.0
-unmodified.
-
-- **Self-contained** — the pinned `harfbuzz` submodule is compiled for every
-  native target and for the JVM; consumers need no system HarfBuzz.
-- **Native** — the static HarfBuzz archive is embedded in the published klib.
-- **JVM** — per-OS/arch `harfbuzz-kmp-jni-jvm-*` artifacts carry
-  `libharfbuzz_jni`; `NativeLoader` extracts and loads it automatically.
-- **Web** — an Emscripten module plus JS glue is published as
-  `@enaium/harfbuzz-kmp`; the same module drives both Kotlin/JS and Kotlin/Wasm.
-- **Version scheme** — `<wrapper>-fixed.<HarfBuzz release>`, e.g.
-  `1.0.0-fixed.15.2.0`.
+Kotlin/Native, Kotlin/JS and Kotlin/Wasm, wrapping upstream HarfBuzz 15.2.0.
 
 ## Supported platforms
 
 | Platform | Targets |
 |---|---|
-| JVM | `jvm` (Linux, macOS, Windows; x86_64 and aarch64 artifacts) |
+| JVM | Linux, macOS, Windows (x86_64 and aarch64 artifacts) |
 | macOS | `macosArm64`, `macosX64` |
 | Linux | `linuxX64`, `linuxArm64`, `linuxArm32Hfp` |
 | Windows | `mingwX64` |
@@ -34,16 +23,21 @@ unmodified.
 | JavaScript | `js` (browser, Node.js) |
 | WebAssembly | `wasmJs` (browser, Node.js) |
 
-Kotlin 2.4 does not provide a `wasmWasi` target; WASI is therefore not
-published. Android JVM (`android`/AAR) is not published by this wrapper; use
-the `androidNative*` targets or the JVM artifact on Android via your own
-packaging.
-
-Kotlin/Native `linuxArm32Hfp`, `watchosX64` and `tvosX64` are deprecated
-upstream but remain in the build matrix until Kotlin removes them.
-`watchosArm32` (armv7k) is not built: Xcode 27 dropped armv7k linking.
+Kotlin 2.4 does not provide a `wasmWasi` target. Android JVM (`android`/AAR) is
+not published; use the `androidNative*` targets for Android.
 
 ## Install
+
+The artifacts are published to Maven Central. Add the repository if your build
+does not already declare it:
+
+```kotlin
+repositories {
+    mavenCentral()
+}
+```
+
+Then depend on the library from `commonMain`:
 
 ```kotlin
 kotlin {
@@ -55,31 +49,28 @@ kotlin {
 }
 ```
 
-The JVM variant resolves its `harfbuzz-kmp-jni-jvm-{os}-{arch}` runtime
-dependency transitively. Native klibs carry the HarfBuzz static library and
-its linker flags, so the final binary needs no extra link options.
+No system HarfBuzz is required: the JVM variant resolves its platform JNI
+runtime transitively, and native klibs embed the compiled HarfBuzz library.
+Keep your Kotlin version in sync with the published klibs (Kotlin 2.4.21); a
+different Kotlin/Native version fails at the first HarfBuzz call with
+`IrLinkageError`.
 
-For Kotlin/JS and Kotlin/Wasm, also depend on the npm package that ships the
-Emscripten module and glue:
+## Web setup
 
-```json
-{
-  "dependencies": {
-    "@enaium/harfbuzz-kmp": "1.0.0-fixed.15.2.0"
-  }
-}
+Kotlin/JS and Kotlin/Wasm also need the npm package that ships the Emscripten
+module and JS glue:
+
+```bash
+npm install @enaium/harfbuzz-kmp@1.0.0-fixed.15.2.0
 ```
 
-Initialize the module once before the Kotlin code runs:
+Initialize it once before the Kotlin module starts:
 
 ```js
 import { initHarfBuzz } from '@enaium/harfbuzz-kmp';
+
 await initHarfBuzz();
 ```
-
-Keep your Kotlin version in sync with the published klibs (built with Kotlin
-2.4.21); a different Kotlin/Native version fails at the first HarfBuzz call
-with `IrLinkageError`.
 
 ## Quick start
 
@@ -117,9 +108,12 @@ HbBlob.fromBytes(fontBytes).use { blob ->
 ```
 
 Every native object implements `AutoCloseable`; `use {}` (or explicit
-`close()`) releases it deterministically. There is no finalizer/Cleaner
-dependency, double `close()` is a no-op, and using a closed object throws
-`IllegalStateException`.
+`close()`) releases it deterministically. Double `close()` is a no-op, and
+using a closed object throws `IllegalStateException`.
+
+Wrappers are not internally synchronized. Share immutable inputs (font bytes,
+face) between threads, but give each shaping thread its own `HbFont` and
+`HbBuffer`; concurrent mutation of one HarfBuzz object is unsupported.
 
 ## API surface
 
@@ -132,85 +126,19 @@ dependency, double `close()` is a no-op, and using a closed object throws
   cluster level, flags, content type, replacement codepoint, glyph infos and
   positions, text serialization.
 - `HbShapePlan` — reusable and cached plans, named shaper selection.
-- `HbSet` / `HbMap` — HarfBuzz codepoint sets and maps.
+- `HbSet` / `HbMap` — HarfBuzz codepoint sets and maps, including
+  `*Unsigned` accessors for the full `uint32` codepoint/glyph-ID range.
 - `HbUnicode` — script, general category, combining class, mirroring,
   compose/decompose using HarfBuzz's built-in Unicode database.
 - `HbFeature`, `HbVariation`, `HbGlyphInfo`, `HbGlyphPosition`,
   `HbFontExtents`, `HbGlyphExtents`, `HbDirection`, `HbClusterLevel`.
 
-The C API adapter used by the JVM and web backends is
-`harfbuzz-kmp/native/hb_kmp_api.h`; the same handle-based surface is shared by
-JNI and Emscripten, so behavior stays aligned.
-
 Not yet bound: HarfBuzz's optional draw/paint callbacks, subsetting,
 `hb_ot_layout`/`hb_ot_name`/`hb_ot_metrics`/`hb_ot_color`/`hb_ot_math`
 convenience APIs, AAT, and custom `hb_font_funcs_t`/`hb_unicode_funcs_t`
-callback tables. The core shaping pipeline (blob, face, font, buffer,
-features, variations, shape plans, sets/maps, Unicode) is complete across all
-published targets.
-
-## Build from source
-
-```bash
-git submodule update --init --recursive
-./gradlew :harfbuzz-kmp:jvmTest
-./gradlew :harfbuzz-kmp:macosArm64Test
-```
-
-Native targets compile HarfBuzz with CMake and embed
-`build/native/<target>/libharfbuzz.a` into the klib. A target whose toolchain
-is unavailable on the current host still produces bindings-only klibs, but is
-published only from a runner that built the archive.
-
-Web:
-
-```bash
-# emsdk must be installed; pass -Pwasm.emsdk=/path/to/emsdk if it is not
-# ~/emsdk or EMSDK.
-./gradlew :harfbuzz-kmp:assembleWasmNpm -Pwasm.emsdk="$HOME/emsdk"
-./gradlew :examples:browser:copyWebAssets -Pwasm.emsdk="$HOME/emsdk"
-node examples/browser/build/browserApp/browser-node-test.mjs
-```
-
-Kotlin/JS uses the same glue:
-
-```bash
-./gradlew :harfbuzz-kmp:assembleWasmNpm :examples:shape:compileDevelopmentExecutableKotlinJs
-node examples/shape/js-node-check.mjs
-```
-
-## Publishing
-
-Maven Central coordinates are `cn.enaium.harfbuzz:harfbuzz-kmp` plus one
-`harfbuzz-kmp-jni-jvm-{os}-{arch}` artifact per JVM platform. The npm package
-is `@enaium/harfbuzz-kmp`; its version matches the Maven version.
-
-Required repository secrets:
-
-| Secret | Purpose |
-|---|---|
-| `MAVEN_CENTRAL_USERNAME` / `MAVEN_CENTRAL_PASSWORD` | Sonatype Central Portal token |
-| `SIGNING_KEY` | base64-encoded PGP secret key ring |
-| `SIGNING_KEY_ID` | 8-hex-digit key id |
-| `SIGNING_PASSWORD` | signing key passphrase |
-
-Use **Actions → Publish → Run workflow**. Each Maven Central publication is
-produced by the runner that can build it; see
-`.github/workflows/publish.yml`.
-
-The npm package is published from a developer machine, not from GitHub
-Actions:
-
-```bash
-./gradlew :harfbuzz-kmp:assembleWasmNpm -Pwasm.emsdk="$HOME/emsdk"
-./gradlew :harfbuzz-kmp:publishWasmNpm -Pwasm.emsdk="$HOME/emsdk"
-```
-
-`publishWasmNpm` reads `npm.publish.key` from `~/.gradle/gradle.properties` or
-from `-Pnpm.publish.key=<token>`; no npm token is stored in the repository.
+callback tables. The core shaping pipeline is complete across all published
+targets.
 
 ## License
 
-The wrapper is MIT-licensed. HarfBuzz is licensed under the MIT license; the
-pinned submodule retains its own `COPYING`. Embedded test fonts come from the
-HarfBuzz test suite (Roboto: Apache-2.0; AdobeVFPrototype: Adobe test font).
+The wrapper is MIT-licensed. HarfBuzz is licensed under the MIT license.

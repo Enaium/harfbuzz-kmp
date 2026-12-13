@@ -685,16 +685,23 @@ char *hb_kmp_buffer_serialize_glyphs(hb_kmp_handle_t buffer, hb_kmp_handle_t fon
                                      uint32_t start, uint32_t end, int flags)
 {
     unsigned int length = hb_buffer_get_length((hb_buffer_t *) buffer);
-    unsigned int size = length * 32 + 64;
-    char *buf = (char *) malloc(size + 1);
-    if (!buf) return NULL;
-    unsigned int consumed = 0;
-    unsigned int written = hb_buffer_serialize_glyphs(
-            (hb_buffer_t *) buffer, start, end, buf, size, &consumed,
-            (hb_font_t *) font, HB_BUFFER_SERIALIZE_FORMAT_TEXT,
-            (hb_buffer_serialize_flags_t) flags);
-    buf[written < size ? written : size] = 0;
-    return buf;
+    unsigned int size = length * 128 + 256;
+    for (;;) {
+        char *buf = (char *) malloc((size_t) size + 1);
+        if (!buf) return NULL;
+        unsigned int consumed = 0;
+        unsigned int written = hb_buffer_serialize_glyphs(
+                (hb_buffer_t *) buffer, start, end, buf, size, &consumed,
+                (hb_font_t *) font, HB_BUFFER_SERIALIZE_FORMAT_TEXT,
+                (hb_buffer_serialize_flags_t) flags);
+        unsigned int used = written < size ? written : size;
+        buf[used] = 0;
+        /* A full buffer means serialization may have been truncated. */
+        if (used < size) return buf;
+        free(buf);
+        if (size > 0x3FFFFFFFu) return NULL;
+        size *= 2;
+    }
 }
 
 /* ==================== shaping ==================== */

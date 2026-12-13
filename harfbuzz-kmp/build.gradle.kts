@@ -127,14 +127,11 @@ kotlin {
     androidNativeX86()
 
     // ==================== Web ====================
-    js(IR) {
-        browser()
-        nodejs()
-    }
-    wasmJs {
-        browser()
-        nodejs()
-    }
+    // Library targets only need compilation. Browser/Node runtimes belong to
+    // the example modules; declaring them here would add Node/Karma test
+    // infrastructure (and a Node download) to every `build`.
+    js(IR)
+    wasmJs()
 
     // ==================== cinterop for all native targets ====================
     targets.withType<KotlinNativeTarget>().configureEach {
@@ -234,6 +231,52 @@ kotlin {
             implementation(libs.kotlinx.browser)
         }
     }
+}
+
+// Native test executables can only be linked for targets whose static
+// HarfBuzz archive was built on this host. Bindings-only klibs (e.g. linuxX64
+// on macOS) still compile, but their test link would fail with undefined
+// HarfBuzz symbols; disable those link tasks so `build` works on every host.
+val allNativeTargets = listOf(
+    "macosArm64", "macosX64",
+    "iosArm64", "iosX64", "iosSimulatorArm64",
+    "tvosArm64", "tvosX64", "tvosSimulatorArm64",
+    "watchosArm64", "watchosDeviceArm64", "watchosX64", "watchosSimulatorArm64",
+    "linuxX64", "linuxArm64", "linuxArm32Hfp",
+    "mingwX64",
+    "androidNativeArm64", "androidNativeArm32", "androidNativeX64", "androidNativeX86",
+)
+val nonBuildableNativeSuffixes = allNativeTargets
+    .filterNot { canBuildNativeTarget(it) }
+    .map { it.replaceFirstChar { c -> c.uppercase() } }
+
+tasks.matching { task ->
+    task.name.startsWith("link") &&
+        task.name.contains("Test") &&
+        nonBuildableNativeSuffixes.any { task.name.endsWith(it) }
+}.configureEach {
+    enabled = false
+}
+
+// Simulator tests can only run when the matching Xcode runtime is installed.
+// (GitHub macOS runners often ship only the iOS runtime.)
+fun installedSimulatorRuntimes(): String {
+    if (!hostOs.isMacOsX) return ""
+    return runCatching {
+        val process = ProcessBuilder("xcrun", "simctl", "list", "runtimes")
+            .redirectErrorStream(true)
+            .start()
+        process.inputStream.bufferedReader().use { it.readText() }
+    }.getOrDefault("")
+}
+
+val simulatorRuntimes: String by lazy { installedSimulatorRuntimes() }
+
+tasks.matching { it.name == "tvosSimulatorArm64Test" }.configureEach {
+    onlyIf { "tvOS" in simulatorRuntimes }
+}
+tasks.matching { it.name == "watchosSimulatorArm64Test" }.configureEach {
+    onlyIf { "watchOS" in simulatorRuntimes }
 }
 
 // ==================== Native: build static HarfBuzz library per target ====================

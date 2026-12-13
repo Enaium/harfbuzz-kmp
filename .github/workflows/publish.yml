@@ -36,7 +36,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -86,7 +91,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -133,7 +143,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -174,7 +189,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:
@@ -220,7 +240,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Check out HarfBuzz submodule
+        run: |
+          git submodule sync --recursive
+          git -c 'url.https://github.com/.insteadOf=git@github.com:' submodule update --init --recursive
 
       - uses: actions/setup-java@v5
         with:

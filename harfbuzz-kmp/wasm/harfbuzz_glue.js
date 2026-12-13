@@ -39,43 +39,46 @@ export async function initHarfBuzz(options = {}) {
 
     const malloc = Module._malloc;
     const free = Module._free;
-    const HEAPU8 = Module.HEAPU8;
-    const HEAPU16 = Module.HEAPU16;
-    const HEAP32 = Module.HEAP32;
 
     const allocStr = (s) => {
         if (s === null || s === undefined) return 0;
         const bytes = Module.lengthBytesUTF8(s) + 1;
         const p = malloc(bytes);
-        Module.stringToUTF8(s, p, bytes);
+        Module.stringToUTF8(s, p >>> 0, bytes);
         return p;
     };
     const readAndFree = (p) => {
         if (!p) return null;
-        const s = Module.UTF8ToString(p);
-        free(p);
+        const s = Module.UTF8ToString(p >>> 0);
+        free(p >>> 0);
         return s;
     };
     const allocBytes = (array) => {
         const p = malloc(Math.max(array.length, 1));
-        HEAPU8.set(array, p);
+        Module.HEAPU8.set(array, p >>> 0);
         return p;
     };
     const allocI32 = (array) => {
         const p = malloc(Math.max(array.length, 1) * 4);
-        HEAP32.set(array, p >>> 2);
+        Module.HEAP32.set(array, (p >>> 0) >>> 2);
         return p;
     };
-    const copyI32 = (p, count) => HEAP32.slice(p >>> 2, (p >>> 2) + count);
-    const copyU8 = (p, count) => HEAPU8.slice(p, p + count);
+    const copyI32 = (p, count) => {
+        const address = p >>> 0;
+        return Module.HEAP32.slice(address >>> 2, (address >>> 2) + count);
+    };
+    const copyU8 = (p, count) => {
+        const address = p >>> 0;
+        return Module.HEAPU8.slice(address, address + count);
+    };
     const readInt32Array = (p, count) => {
         const result = copyI32(p, count);
-        free(p);
+        free(p >>> 0);
         return result;
     };
     const readUint8Array = (p, count) => {
         const result = copyU8(p, count);
-        free(p);
+        free(p >>> 0);
         return new Int8Array(result.buffer, result.byteOffset, result.length);
     };
 
@@ -92,7 +95,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_tag_from_string = (a0) => {
         const s0 = allocStr(a0);
         const result = Module._hb_kmp_tag_from_string(s0);
-        free(s0);
+        free(s0 >>> 0);
         return result;
     };
 
@@ -104,7 +107,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_language_from_string = (a0) => {
         const s0 = allocStr(a0);
         const result = Module._hb_kmp_language_from_string(s0);
-        free(s0);
+        free(s0 >>> 0);
         return result;
     };
 
@@ -116,7 +119,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_script_from_string = (a0) => {
         const s0 = allocStr(a0);
         const result = Module._hb_kmp_script_from_string(s0);
-        free(s0);
+        free(s0 >>> 0);
         return result;
     };
 
@@ -143,7 +146,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_blob_create_from_file = (a0) => {
         const s0 = allocStr(a0);
         const result = Module._hb_kmp_blob_create_from_file(s0);
-        free(s0);
+        free(s0 >>> 0);
         return result;
     };
 
@@ -174,7 +177,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_face_create_from_file = (a0, a1) => {
         const s0 = allocStr(a0);
         const result = Module._hb_kmp_face_create_from_file(s0, a1);
-        free(s0);
+        free(s0 >>> 0);
         return result;
     };
 
@@ -295,7 +298,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_font_get_glyph_from_name = (a0, a1) => {
         const s1 = allocStr(a1);
         const result = Module._hb_kmp_font_get_glyph_from_name(a0, s1);
-        free(s1);
+        free(s1 >>> 0);
         return result;
     };
 
@@ -365,19 +368,19 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_buffer_add_utf8 = (a0, a1, a2, a3, a4) => {
         const b1 = allocBytes(a1);
         Module._hb_kmp_buffer_add_utf8(a0, b1, a2, a3, a4);
-        free(b1);
+        free(b1 >>> 0);
     };
 
     globalThis.hb_kmp_buffer_add_utf32 = (a0, a1, a2, a3, a4) => {
         const v1 = allocI32(a1);
         Module._hb_kmp_buffer_add_utf32(a0, v1, a2, a3, a4);
-        free(v1);
+        free(v1 >>> 0);
     };
 
     globalThis.hb_kmp_buffer_add_codepoints = (a0, a1, a2, a3, a4) => {
         const v1 = allocI32(a1);
         Module._hb_kmp_buffer_add_codepoints(a0, v1, a2, a3, a4);
-        free(v1);
+        free(v1 >>> 0);
     };
 
     globalThis.hb_kmp_buffer_set_direction = (a0, a1) => {
@@ -401,7 +404,7 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_buffer_set_language = (a0, a1) => {
         const s1 = allocStr(a1);
         Module._hb_kmp_buffer_set_language(a0, s1);
-        free(s1);
+        free(s1 >>> 0);
     };
 
     globalThis.hb_kmp_buffer_get_language = (a0) => {
@@ -639,8 +642,8 @@ export async function initHarfBuzz(options = {}) {
         const text = allocStr(value);
         const p = malloc(16);
         const ok = Module._hb_kmp_feature_from_string(text, p);
-        free(text);
-        if (!ok) { free(p); return null; }
+        free(text >>> 0);
+        if (!ok) { free(p >>> 0); return null; }
         return readInt32Array(p, 4);
     };
 
@@ -648,15 +651,15 @@ export async function initHarfBuzz(options = {}) {
         const text = allocStr(value);
         const p = malloc(8);
         const ok = Module._hb_kmp_variation_from_string(text, p, p + 4);
-        free(text);
-        if (!ok) { free(p); return null; }
+        free(text >>> 0);
+        if (!ok) { free(p >>> 0); return null; }
         return readInt32Array(p, 2);
     };
 
     globalThis.hb_kmp_blob_create = (data) => {
         const p = allocBytes(data);
         const result = Module._hb_kmp_blob_create(p, data.length);
-        free(p);
+        free(p >>> 0);
         return result;
     };
 
@@ -687,22 +690,23 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_font_get_glyph_extents = (font, glyph) => {
         const p = malloc(16);
         const ok = Module._hb_kmp_font_get_glyph_extents(font, glyph, p);
-        if (!ok) { free(p); return null; }
+        if (!ok) { free(p >>> 0); return null; }
         return readInt32Array(p, 4);
     };
 
     globalThis.hb_kmp_font_get_extents = (font) => {
         const p = malloc(12);
         const ok = Module._hb_kmp_font_get_extents(font, p);
-        if (!ok) { free(p); return null; }
+        if (!ok) { free(p >>> 0); return null; }
         return readInt32Array(p, 3);
     };
 
     globalThis.hb_kmp_buffer_add_utf16 = (buffer, text, textLength, offset, length) => {
         const p = malloc(Math.max(textLength, 1) * 2);
-        for (let i = 0; i < textLength; i++) HEAPU16[(p >>> 1) + i] = text[i] & 0xFFFF;
+        const address = p >>> 0;
+        for (let i = 0; i < textLength; i++) Module.HEAPU16[(address >>> 1) + i] = text[i] & 0xFFFF;
         Module._hb_kmp_buffer_add_utf16(buffer, p, textLength, offset, length);
-        free(p);
+        free(p >>> 0);
     };
 
     globalThis.hb_kmp_buffer_glyph_infos = (buffer) => {
@@ -740,8 +744,8 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_unicode_compose = (a, b, out) => {
         const p = malloc(4);
         const ok = Module._hb_kmp_unicode_compose(a, b, p);
-        if (ok) out[0] = HEAP32[p >>> 2];
-        free(p);
+        if (ok) out[0] = Module.HEAP32[(p >>> 0) >>> 2];
+        free(p >>> 0);
         return ok;
     };
 
@@ -749,10 +753,10 @@ export async function initHarfBuzz(options = {}) {
         const p = malloc(8);
         const ok = Module._hb_kmp_unicode_decompose(ab, p, p + 4);
         if (ok) {
-            out[0] = HEAP32[p >>> 2];
-            out[1] = HEAP32[(p >>> 2) + 1];
+            out[0] = Module.HEAP32[(p >>> 0) >>> 2];
+            out[1] = Module.HEAP32[((p >>> 0) >>> 2) + 1];
         }
-        free(p);
+        free(p >>> 0);
         return ok;
     };
 
@@ -760,27 +764,27 @@ export async function initHarfBuzz(options = {}) {
     globalThis.hb_kmp_font_set_variations = (font, packed) => {
         const p = allocI32(packed);
         Module._hb_kmp_font_set_variations(font, p, packed.length / 2);
-        free(p);
+        free(p >>> 0);
     };
 
     globalThis.hb_kmp_set_add_sorted_array = (set, values) => {
         const p = allocI32(values);
         Module._hb_kmp_set_add_sorted_array(set, p, values.length);
-        free(p);
+        free(p >>> 0);
     };
 
     globalThis.hb_kmp_shape = (font, buffer, features) => {
         const p = allocI32(features);
         Module._hb_kmp_shape(font, buffer, p, features.length / 4);
-        free(p);
+        free(p >>> 0);
     };
 
     globalThis.hb_kmp_shape_full = (font, buffer, features, shapers) => {
         const p = allocI32(features);
         const s = allocStr(shapers);
         const result = Module._hb_kmp_shape_full(font, buffer, p, features.length / 4, s) !== 0;
-        free(p);
-        free(s);
+        free(p >>> 0);
+        free(s >>> 0);
         return result;
     };
 
@@ -789,9 +793,9 @@ export async function initHarfBuzz(options = {}) {
         const p = allocI32(features);
         const s = allocStr(shapers);
         const result = Module._hb_kmp_shape_plan_create(face, direction, script, lang, p, features.length / 4, s);
-        free(lang);
-        free(p);
-        free(s);
+        free(lang >>> 0);
+        free(p >>> 0);
+        free(s >>> 0);
         return result;
     };
 
@@ -800,26 +804,26 @@ export async function initHarfBuzz(options = {}) {
         const p = allocI32(features);
         const s = allocStr(shapers);
         const result = Module._hb_kmp_shape_plan_create_cached(face, direction, script, lang, p, features.length / 4, s);
-        free(lang);
-        free(p);
-        free(s);
+        free(lang >>> 0);
+        free(p >>> 0);
+        free(s >>> 0);
         return result;
     };
 
     globalThis.hb_kmp_shape_plan_execute = (plan, font, buffer, features) => {
         const p = allocI32(features);
         const result = Module._hb_kmp_shape_plan_execute(plan, font, buffer, p, features.length / 4) !== 0;
-        free(p);
+        free(p >>> 0);
         return result;
     };
 
 
     globalThis.hb_kmp_set_next = (set, codepoint) => {
         const p = malloc(4);
-        HEAP32[p >>> 2] = codepoint;
+        Module.HEAP32[(p >>> 0) >>> 2] = codepoint;
         const ok = Module._hb_kmp_set_next(set, p);
-        const result = ok ? HEAP32[p >>> 2] : -1;
-        free(p);
+        const result = ok ? Module.HEAP32[(p >>> 0) >>> 2] : -1;
+        free(p >>> 0);
         return result;
     };
 

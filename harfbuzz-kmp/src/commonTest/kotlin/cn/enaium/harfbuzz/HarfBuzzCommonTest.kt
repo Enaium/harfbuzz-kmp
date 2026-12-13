@@ -277,6 +277,32 @@ class HarfBuzzCommonTest {
     }
 
     @Test
+    fun unsignedSetAndMapValues() {
+        val high = 0x80000001u
+        HbSet.create().use { set ->
+            set.addUnsigned(high)
+            assertTrue(set.containsUnsigned(high))
+            assertEquals(high, set.minUInt)
+            assertEquals(high, set.maxUInt)
+            assertEquals(high, set.nextUInt(0u))
+            assertContentEquals(UIntArray(1) { high }, set.toUIntArray())
+            set.removeUnsigned(high)
+            assertTrue(set.isEmpty)
+            assertEquals(null, set.minUInt)
+        }
+
+        HbMap.create().use { map ->
+            map.setUnsigned(high, high + 1u)
+            assertEquals(high + 1u, map.getUnsigned(high))
+            assertTrue(map.containsKeyUnsigned(high))
+            assertContentEquals(UIntArray(1) { high }, map.keysUnsigned())
+            assertEquals(mapOf(high to high + 1u), map.entriesUnsigned())
+            map.removeUnsigned(high)
+            assertTrue(map.isEmpty)
+        }
+    }
+
+    @Test
     fun unicodeQueries() {
         val latin = HbTag.fromString("Latn")
         assertEquals(latin, HbUnicode.script('a'.code))

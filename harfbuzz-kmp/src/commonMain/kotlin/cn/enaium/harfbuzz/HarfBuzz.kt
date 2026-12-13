@@ -118,11 +118,16 @@ interface HbBlob : AutoCloseable {
 
         /** Loads a font file. Unsupported on wasmJs; read the bytes and use [fromBytes] there. */
         fun fromFile(path: String): HbBlob {
-            val handle = HarfBuzz.backend.blobCreateFromFile(path)
-            require(handle != 0L && HarfBuzz.backend.blobLength(handle) > 0) {
-                "Unable to read HarfBuzz blob from $path"
+            val backend = HarfBuzz.backend
+            val handle = backend.blobCreateFromFile(path)
+            if (handle == 0L) {
+                throw IllegalArgumentException("Unable to read HarfBuzz blob from $path")
             }
-            return HbBlobImpl(HarfBuzz.backend, handle)
+            if (backend.blobLength(handle) <= 0) {
+                backend.blobDestroy(handle)
+                throw IllegalArgumentException("Unable to read HarfBuzz blob from $path (empty file)")
+            }
+            return HbBlobImpl(backend, handle)
         }
     }
 }
@@ -164,8 +169,12 @@ interface HbFace : AutoCloseable {
         fun fromFile(path: String, index: Int = 0): HbFace {
             val backend = HarfBuzz.backend
             val handle = backend.faceCreateFromFile(path, index)
-            require(handle != 0L && backend.faceUpem(handle) > 0) {
-                "Unable to load HarfBuzz face from $path (index $index)"
+            if (handle == 0L) {
+                throw IllegalArgumentException("Unable to load HarfBuzz face from $path (index $index)")
+            }
+            if (backend.faceUpem(handle) <= 0) {
+                backend.faceDestroy(handle)
+                throw IllegalArgumentException("Unable to load HarfBuzz face from $path (index $index)")
             }
             return HbFaceImpl(backend, handle, null)
         }
@@ -532,10 +541,19 @@ interface HbSet : AutoCloseable {
     val min: Int
     val max: Int
 
+    /** Smallest value, or null when the set is empty. */
+    val minUInt: UInt? get() = if (isEmpty) null else min.toUInt()
+
+    /** Largest value, or null when the set is empty. */
+    val maxUInt: UInt? get() = if (isEmpty) null else max.toUInt()
+
     fun add(codepoint: Int)
     fun addRange(first: Int, last: Int)
     fun addAll(vararg codepoints: Int)
     fun addSorted(values: IntArray)
+    fun addSortedUnsigned(values: UIntArray) {
+        addSorted(IntArray(values.size) { values[it].toInt() })
+    }
     operator fun contains(codepoint: Int): Boolean
     fun remove(codepoint: Int)
     fun removeRange(first: Int, last: Int)
@@ -546,12 +564,34 @@ interface HbSet : AutoCloseable {
     fun intersect(other: HbSet)
     fun subtract(other: HbSet)
     fun toIntArray(): IntArray
+
+    // Unsigned variants for the full uint32 hb_codepoint_t range.
+    fun addUnsigned(codepoint: UInt) = add(codepoint.toInt())
+    fun addRangeUnsigned(first: UInt, last: UInt) = addRange(first.toInt(), last.toInt())
+    fun containsUnsigned(codepoint: UInt): Boolean = contains(codepoint.toInt())
+    fun removeUnsigned(codepoint: UInt) = remove(codepoint.toInt())
+    fun removeRangeUnsigned(first: UInt, last: UInt) = removeRange(first.toInt(), last.toInt())
+
+    /** Next value greater than [codepoint], or null when none remains. */
+    fun nextUInt(codepoint: UInt): UInt?
+
+    fun toUIntArray(): UIntArray {
+        val values = toIntArray()
+        return UIntArray(values.size) { values[it].toUInt() }
+    }
+
     fun reference(): HbSet
 
     companion object {
         fun create(): HbSet = HbSetImpl(HarfBuzz.backend, HarfBuzz.backend.setCreate())
         fun of(vararg codepoints: Int): HbSet = create().apply { addAll(*codepoints) }
         fun ofRange(first: Int, last: Int): HbSet = create().apply { addRange(first, last) }
+        fun ofUnsigned(vararg codepoints: UInt): HbSet = create().apply {
+            codepoints.forEach { addUnsigned(it) }
+        }
+        fun ofRangeUnsigned(first: UInt, last: UInt): HbSet = create().apply {
+            addRangeUnsigned(first, last)
+        }
     }
 }
 
@@ -572,6 +612,10 @@ internal class HbSetImpl(backend: HbBackend, handle: Long) : HbObject(backend, h
     override fun clear() = backend.setClear(handle)
     override fun invert() = backend.setInvert(handle)
     override fun next(codepoint: Int): Int? = backend.setNext(handle, codepoint).takeIf { it >= 0 }
+    override fun nextUInt(codepoint: UInt): UInt? {
+        val next = backend.setNext(handle, codepoint.toInt())
+        return if (next == -1) null else next.toUInt()
+    }
     override fun union(other: HbSet) = backend.setUnion(handle, (other as HbObject).handle)
     override fun intersect(other: HbSet) = backend.setIntersect(handle, (other as HbObject).handle)
     override fun subtract(other: HbSet) = backend.setSubtract(handle, (other as HbObject).handle)
@@ -593,6 +637,20 @@ interface HbMap : AutoCloseable {
     fun clear()
     fun keys(): IntArray
     fun entries(): Map<Int, Int>
+
+    // Unsigned variants for the full uint32 hb_codepoint_t range.
+    fun getUnsigned(key: UInt): UInt = get(key.toInt()).toUInt()
+    fun setUnsigned(key: UInt, value: UInt) = set(key.toInt(), value.toInt())
+    fun containsKeyUnsigned(key: UInt): Boolean = containsKey(key.toInt())
+    fun removeUnsigned(key: UInt) = remove(key.toInt())
+    fun keysUnsigned(): UIntArray {
+        val values = keys()
+        return UIntArray(values.size) { values[it].toUInt() }
+    }
+    fun entriesUnsigned(): Map<UInt, UInt> = entries().entries.associate {
+        it.key.toUInt() to it.value.toUInt()
+    }
+
     fun reference(): HbMap
 
     companion object {
@@ -609,7 +667,10 @@ internal class HbMapImpl(backend: HbBackend, handle: Long) : HbObject(backend, h
     override fun containsKey(key: Int): Boolean = backend.mapHas(handle, key)
     override fun remove(key: Int) = backend.mapDel(handle, key)
     override fun clear() = backend.mapClear(handle)
-    override fun keys(): IntArray = backend.mapEntries(handle).filterIndexed { index, _ -> index % 2 == 0 }.toIntArray()
+    override fun keys(): IntArray {
+        val values = backend.mapEntries(handle)
+        return IntArray(values.size / 2) { values[it * 2] }
+    }
     override fun entries(): Map<Int, Int> {
         val values = backend.mapEntries(handle)
         return buildMap(values.size / 2) {
